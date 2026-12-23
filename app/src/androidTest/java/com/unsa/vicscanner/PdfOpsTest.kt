@@ -6,7 +6,13 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.unsa.vicscanner.data.PdfLibrary
@@ -38,6 +44,9 @@ class PdfOpsTest {
 
     private fun f(name: String) = File(dir, name)
     private fun text(file: File): String = PDDocument.load(file).use { PDFTextStripper().getText(it) }
+    /** Números de página en el orden en que aparecen (en hojas giradas el texto sale con las letras separadas). */
+    private fun order(file: File): List<Int> =
+        Regex("DOCpagina(\\d)").findAll(text(file).replace(Regex("\\s"), "")).map { it.groupValues[1].toInt() }.toList()
     private fun rotations(file: File): List<Int> =
         PDDocument.load(file).use { d -> (0 until d.numberOfPages).map { d.getPage(it).rotation } }
 
@@ -112,6 +121,47 @@ class PdfOpsTest {
         assertTrue(t.contains("DOC pagina 2") && t.contains("DOC pagina 4"))
         assertFalse(t.contains("DOC pagina 1") || t.contains("DOC pagina 3"))
         assertThrows(IllegalArgumentException::class.java) { PdfOps.deletePages(a, f("x.pdf"), setOf(0, 1, 2, 3)) }
+    }
+
+    @Test
+    fun reordenar_paginas() {
+        val a = TestPdfs.make(f("a.pdf"), 4, "DOC")
+        // El tamaño y el giro se heredan del grupo de páginas, y un marcador apunta a la página 3
+        PDDocument.load(a).use { doc ->
+            val root = doc.documentCatalog.pages.cosObject
+            val group = COSDictionary()
+            group.setItem(COSName.TYPE, COSName.PAGES)
+            group.setItem(COSName.PARENT, root)
+            group.setInt(COSName.ROTATE, 90)
+            group.setItem(COSName.MEDIA_BOX, PDRectangle(700f, 900f))
+            group.setInt(COSName.COUNT, 2)
+            val pages = (0 until 4).map { doc.getPage(it).cosObject }
+            pages.take(2).forEach {
+                it.removeItem(COSName.MEDIA_BOX)
+                it.removeItem(COSName.ROTATE)
+                it.setItem(COSName.PARENT, group)
+            }
+            group.setItem(COSName.KIDS, COSArray().apply { add(pages[0]); add(pages[1]) })
+            root.setItem(COSName.KIDS, COSArray().apply { add(group); add(pages[2]); add(pages[3]) })
+            val mark = PDOutlineItem().apply { title = "Marca"; setDestination(doc.getPage(2)) }
+            doc.documentCatalog.documentOutline = PDDocumentOutline().apply { addLast(mark) }
+            doc.save(f("grupos.pdf"))
+        }
+        assertEquals("el PDF de partida conserva sus páginas", listOf(1, 2, 3, 4), order(f("grupos.pdf")))
+        val out = f("orden.pdf")
+        PdfOps.reorder(f("grupos.pdf"), out, listOf(2, 0, 3, 1))
+        assertEquals(listOf(3, 1, 4, 2), order(out))
+        assertEquals(listOf(0, 90, 0, 90), rotations(out))
+        PDDocument.load(out).use { doc ->
+            assertEquals(4, doc.numberOfPages)
+            assertEquals(700f, doc.getPage(1).mediaBox.width)
+            val target = doc.documentCatalog.documentOutline.firstChild.findDestinationPage(doc)
+            assertEquals("el marcador sigue a su página", 0, doc.pages.indexOf(target))
+        }
+        assertEquals("el visor del sistema debe abrirlo", 4, PdfRender.pageCount(out))
+        assertEquals("la página heredada conserva tamaño y giro", 900 to 700, PdfRender.pageSizes(out)[1])
+        assertThrows(IllegalArgumentException::class.java) { PdfOps.reorder(a, f("x.pdf"), listOf(0, 1, 2)) }
+        assertThrows(IllegalArgumentException::class.java) { PdfOps.reorder(a, f("x.pdf"), listOf(0, 1, 2, 2)) }
     }
 
     @Test

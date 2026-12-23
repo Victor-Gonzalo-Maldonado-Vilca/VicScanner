@@ -12,12 +12,15 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
   <img src="docs/capturas/camara.png" width="240" alt="Cámara para fotografiar documentos">
   <img src="docs/capturas/oscuro.png" width="240" alt="Inicio con el tema oscuro">
 </p>
+<p>
+  <img src="docs/capturas/ordenar.png" width="240" alt="Ordenar las páginas arrastrándolas">
+</p>
 
 ## Funciones
 
 **Crear PDF**
 - Escanear con detección de bordes, recorte y filtros (escáner de documentos de Google)
-- Tomar fotos con la cámara de la app: cada foto es una página
+- Tomar fotos con la cámara de la app: cada foto es una página, y puedes revisarlas y quitar las que salieron mal
 - Convertir imágenes de la galería
 
 **Herramientas**
@@ -32,6 +35,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 - Buscar, renombrar, eliminar, compartir y guardar una copia fuera de la app
 - Abrir PDF desde otras apps con "Abrir con" (guarda una copia en VicScanner)
 - Ver cada página a pantalla completa, con zoom de dos dedos o doble toque
+- Cambiar el orden de las páginas arrastrándolas
 - Rotar o eliminar páginas sueltas y añadir notas de texto desde el visor
 - Tema claro, oscuro o automático, y tres calidades para las fotos
 
@@ -61,7 +65,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 38 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 43 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -90,8 +94,10 @@ app/src/main/java/com/unsa/vicscanner/
 ├── MainActivity.kt      navegación y escáner de Google
 ├── HomeScreen.kt        archivos recientes y búsqueda
 ├── CameraScreen.kt      cámara
+├── PhotoReview.kt       fotos tomadas: verlas y quitar una
 ├── ToolScreens.kt       herramientas PDF
 ├── ViewerScreen.kt      visor, edición y notas
+├── PageSorter.kt        ordenar páginas
 ├── PageViewer.kt        página completa con zoom
 ├── OpenPdfActivity.kt   recibe los PDF de "Abrir con"
 ├── SettingsScreen.kt    ajustes

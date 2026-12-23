@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -84,6 +85,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     var singleColumn by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Int>()) }
+    var sorting by remember { mutableStateOf(false) }
     var annotating by remember { mutableStateOf(false) }
 
     var fullPage by remember(doc.name) { mutableStateOf<Int?>(null) }
@@ -99,13 +101,14 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     val renderFile = unlocked ?: doc.file
     val pages = if (doc.locked) unlockedPages else doc.pages
 
-    fun modify(done: String, op: (File, File) -> Unit) {
+    fun modify(done: String, onDone: () -> Unit = {}, op: (File, File) -> Unit) {
         scope.launch(Dispatchers.Main) {
             working = true
             try {
                 withContext(Dispatchers.IO) { PdfOps.inPlace(doc.file, op) }
                 library.refresh()
                 context.toast(done)
+                onDone()
             } catch (e: Exception) {
                 context.toast("Error: ${e.message}")
             } finally {
@@ -117,6 +120,19 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
 
     fullPage?.let { page ->
         PageViewer(renderFile, pages, page, onClose = { fullPage = null })
+        return
+    }
+
+    if (sorting) {
+        PageSorter(
+            file = doc.file,
+            pages = pages,
+            working = working,
+            onClose = { sorting = false },
+            onSave = { order ->
+                modify("Orden guardado", onDone = { sorting = false }) { i, o -> PdfOps.reorder(i, o, order) }
+            },
+        )
         return
     }
 
@@ -190,8 +206,9 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                     }
                 } else {
                     val free = !doc.locked
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionTile("Editar", Icons.Outlined.Edit, { editing = true }, Modifier.weight(1f), enabled = free)
+                        ActionTile("Ordenar", Icons.Outlined.SwapVert, { sorting = true }, Modifier.weight(1f), enabled = free && pages > 1 && !working)
                         ActionTile("Firmar", Icons.Outlined.Draw, onSign, Modifier.weight(1f), enabled = free)
                         ActionTile("Anotar", Icons.Outlined.EditNote, { annotating = true }, Modifier.weight(1f), enabled = free)
                     }

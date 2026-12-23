@@ -212,6 +212,85 @@ class AppUiTest {
         rule.onNodeWithText("Compartir PDF").assertIsDisplayed()
     }
 
+    private fun pageOrder(name: String): List<Int> =
+        Regex("pagina (\\d+)").findAll(text(name)).map { it.groupValues[1].toInt() }.toList()
+
+    private fun openSorter(name: String, pages: Int) {
+        rule.onNodeWithText(name).performClick()
+        waitText("1 de $pages")
+        rule.onNodeWithText("Ordenar").performClick()
+        rule.onNodeWithText("Guardar orden").assertIsNotEnabled()
+        Thread.sleep(500)
+    }
+
+    /** Mantiene pulsada una página y la lleva hasta otra (o hasta el borde inferior), con el dedo quieto `hold` ms. */
+    private fun dragPage(from: Int, to: Int?, hold: Long = 100) {
+        val area = rule.onNodeWithTag("ordenar").fetchSemanticsNode().boundsInRoot
+        fun center(page: Int) = rule.onNodeWithTag("orden_$page").fetchSemanticsNode().boundsInRoot.center - area.topLeft
+        val start = center(from)
+        val end = to?.let { center(it) } ?: Offset(area.width / 2, area.height - 10f)
+        val grid = rule.onNodeWithTag("ordenar")
+        rule.mainClock.autoAdvance = false // el tiempo pasa solo cuando lo pide la prueba
+        grid.performTouchInput { down(start) }
+        rule.mainClock.advanceTimeBy(700)
+        repeat(10) { i ->
+            grid.performTouchInput { moveTo(start + (end - start) * ((i + 1) / 10f)) }
+            rule.mainClock.advanceTimeByFrame()
+        }
+        repeat((hold / 16).toInt()) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+        }
+        grid.performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun ordenar_arrastrando_y_con_botones() {
+        openSorter("Informe.pdf", 3)
+        dragPage(3, 1)
+        waitText("1 (era 3)")
+        rule.onNodeWithTag("orden_1").performClick() // ahora es la segunda
+        waitText("Página elegida: 2 de 3")
+        rule.onNodeWithText("Después").performClick()
+        waitText("3 (era 1)")
+        rule.onNodeWithText("Después").assertIsNotEnabled()
+        assertEquals("nada cambia hasta guardar", listOf(1, 2, 3), pageOrder("Informe.pdf"))
+        rule.onNodeWithText("Guardar orden").performClick()
+        waitText("Compartir PDF")
+        assertEquals(listOf(3, 2, 1), pageOrder("Informe.pdf"))
+    }
+
+    @Test
+    fun ordenar_sin_guardar_avisa_y_no_cambia_nada() {
+        openSorter("Notas.pdf", 2)
+        rule.onNodeWithTag("orden_2").performClick()
+        rule.onNodeWithText("Antes").performClick()
+        waitText("1 (era 2)")
+        rule.onNodeWithContentDescription("Salir de ordenar").performClick()
+        waitText("¿Salir sin guardar?")
+        rule.onNodeWithText("Salir").performClick()
+        waitText("Compartir PDF")
+        assertEquals(listOf(1, 2), pageOrder("Notas.pdf"))
+    }
+
+    @Test
+    fun ordenar_un_pdf_largo_se_desplaza_al_arrastrar() {
+        scenario.close()
+        TestPdfs.make(File(docs, "Largo.pdf"), 24, "LARGO")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Largo.pdf")
+        openSorter("Largo.pdf", 24)
+        dragPage(1, null, hold = 6_000)
+        rule.onNodeWithText("Guardar orden").performClick()
+        waitText("Compartir PDF")
+        val order = pageOrder("Largo.pdf")
+        assertEquals((1..24).toList(), order.sorted())
+        assertTrue("la página 1 debe acabar en la última fila: $order", order.indexOf(1) >= 21)
+        assertEquals("las demás siguen en orden", (2..24).toList(), order - 1)
+    }
+
     @Test
     fun anotar_agrega_la_nota_al_pdf() {
         rule.onNodeWithText("Notas.pdf").performClick()
@@ -411,6 +490,42 @@ class AppUiTest {
         val created = docs.listFiles()!!.single { it.name.startsWith("Escaneo_") }
         assertEquals(2, PdfOps.pageCount(created))
         assertTrue("el PDF debe contener las fotos", created.length() > 20_000)
+    }
+
+    @Test
+    fun camara_quita_solo_la_foto_elegida() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
+        rule.onNodeWithText("Cámara").performClick()
+        waitText("Apunta al documento y toma la foto")
+        Thread.sleep(2500)
+        for (n in 1..3) {
+            rule.onNodeWithTag("obturador").performClick()
+            waitText("$n página(s) capturada(s)", 30_000)
+        }
+        fun photos() = File(context.cacheDir, "captures").listFiles()!!.map { it.name }.sorted()
+        val before = photos()
+        assertEquals(3, before.size)
+
+        rule.onNodeWithText("Descartar").performClick() // con varias fotos, pregunta antes
+        waitText("¿Descartar las 3 fotos?")
+        rule.onNodeWithText("Cancelar").performClick()
+
+        rule.onNodeWithTag("foto_2").performClick()
+        waitText("Foto 2 de 3")
+        rule.onNodeWithText("Quitar esta foto").performClick()
+        waitText("Foto 2 de 2")
+        assertEquals("solo se borra la segunda", listOf(before[0], before[2]), photos())
+        rule.onNodeWithContentDescription("Volver a la cámara").performClick()
+        waitText("Crear PDF (2)")
+
+        rule.onNodeWithTag("foto_1").performClick()
+        waitText("Foto 1 de 2")
+        rule.onNodeWithText("Quitar esta foto").performClick()
+        waitText("Foto 1 de 1")
+        rule.onNodeWithText("Quitar esta foto").performClick() // al quitar la última vuelve a la cámara
+        waitText("Apunta al documento y toma la foto")
+        assertEquals(0, photos().size)
     }
 
     /* ---------- Abrir con ---------- */

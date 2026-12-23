@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -84,6 +85,8 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
 
     val captures = remember { mutableStateListOf<File>() }
     var flash by remember { mutableStateOf(false) }
+    var reviewing by remember { mutableStateOf<Int?>(null) }
+    var confirmDiscard by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val imageCapture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
     LaunchedEffect(flash) {
@@ -112,6 +115,11 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
                 }
             },
         )
+    }
+
+    fun discardAll() {
+        captures.forEach { it.delete() }
+        captures.clear()
     }
 
     fun createPdf() {
@@ -185,10 +193,12 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
         val roundButton = Modifier.size(54.dp).background(Color(0x99000000), CircleShape)
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 20.dp)) {
             if (captures.isNotEmpty()) {
+                PhotoStrip(captures, enabled = !busy, onOpen = { reviewing = it })
+                Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     Button(
                         enabled = !busy,
-                        onClick = { captures.forEach { it.delete() }; captures.clear() },
+                        onClick = { if (captures.size > 1) confirmDiscard = true else discardAll() },
                         shape = ButtonShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0x99000000),
@@ -241,5 +251,30 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
                 }
             }
         }
+
+        reviewing?.let { start ->
+            PhotoReview(
+                photos = captures,
+                start = start,
+                onRemove = { photo ->
+                    captures.remove(photo)
+                    photo.delete()
+                    if (captures.isEmpty()) reviewing = null
+                },
+                onClose = { reviewing = null },
+            )
+        }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("¿Descartar las ${captures.size} fotos?") },
+            text = { Text("Para quitar solo una, tócala en la fila de miniaturas.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; discardAll() }) { Text("Descartar todas") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } },
+        )
     }
 }

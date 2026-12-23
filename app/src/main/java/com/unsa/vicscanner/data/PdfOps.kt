@@ -3,11 +3,14 @@ package com.unsa.vicscanner.data
 import android.content.Context
 import android.graphics.Bitmap
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.PDPageTree
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
@@ -93,6 +96,31 @@ object PdfOps {
         PDDocument.load(input).use { doc ->
             require(pages.size < doc.numberOfPages) { "No se pueden eliminar todas las páginas" }
             pages.sortedDescending().forEach { doc.removePage(it) }
+            doc.save(out)
+        }
+    }
+
+    /** Cambia el orden de las páginas: `order` lleva todas las páginas originales (desde 0), sin repetir. */
+    fun reorder(input: File, out: File, order: List<Int>) {
+        PDDocument.load(input).use { doc ->
+            require(order.sorted() == (0 until doc.numberOfPages).toList()) { "El orden no incluye todas las páginas" }
+            val root = doc.documentCatalog.pages.cosObject
+            // Se mueven las mismas páginas, no copias: así siguen funcionando los marcadores y los enlaces internos
+            val pages = order.map { doc.getPage(it).cosObject }
+            // Lo que una página hereda de su grupo (tamaño, giro, fuentes) se anota en ella antes de sacarla
+            val inherited = listOf(COSName.RESOURCES, COSName.MEDIA_BOX, COSName.CROP_BOX, COSName.ROTATE)
+            pages.forEach { page ->
+                inherited.forEach { key ->
+                    PDPageTree.getInheritableAttribute(page, key)?.let { page.setItem(key, it) }
+                }
+            }
+            val kids = COSArray()
+            pages.forEach { page ->
+                page.setItem(COSName.PARENT, root)
+                kids.add(page)
+            }
+            root.setItem(COSName.KIDS, kids)
+            root.setInt(COSName.COUNT, pages.size)
             doc.save(out)
         }
     }
