@@ -1,6 +1,7 @@
 package com.unsa.vicscanner
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,12 +27,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -52,8 +57,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    /** PDF recibido con "Abrir con" que falta mostrar. */
+    private var pendingOpen by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN)?.let { pendingOpen = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pendingOpen = intent.getStringExtra(EXTRA_OPEN)
         PdfOps.init(this)
         PdfLibrary.clearUnlocked(this)
         enableEdgeToEdge()
@@ -65,9 +79,13 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             VicScannerTheme(darkTheme = dark) {
-                VicScannerApp(prefs)
+                VicScannerApp(prefs, pendingOpen, onOpened = { pendingOpen = null })
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN = "abrir"
     }
 }
 
@@ -81,7 +99,7 @@ private val tabs = listOf(
 )
 
 @Composable
-fun VicScannerApp(prefs: Prefs) {
+fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
     val nav = rememberNavController()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -100,6 +118,19 @@ fun VicScannerApp(prefs: Prefs) {
         }
     }
     val openViewer: (String) -> Unit = { name -> nav.navigate("viewer/${Uri.encode(name)}") }
+
+    val ready = route != null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(pendingOpen, ready) {
+        if (pendingOpen != null && ready) {
+            library.refresh()
+            // Cambiar de pantalla mientras la app se está cerrando haría fallar la navegación
+            lifecycle.withResumed {
+                if (library.docs.any { it.name == pendingOpen }) openViewer(pendingOpen)
+                onOpened()
+            }
+        }
+    }
 
     // Escáner de documentos de Google (detecta bordes y endereza la hoja)
     val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->

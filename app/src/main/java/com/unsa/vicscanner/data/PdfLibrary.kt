@@ -90,6 +90,32 @@ class PdfLibrary(private val context: Context) {
         out
     }
 
+    /** Como importUri, pero si ya hay un PDF idéntico usa ese. Devuelve el archivo y si es nuevo. */
+    suspend fun importOrReuse(uri: Uri): Pair<File, Boolean> = withContext(Dispatchers.IO) {
+        val out = importUri(uri)
+        val same = dir.listFiles().orEmpty().firstOrNull {
+            it != out && it.length() == out.length() && sameContent(it, out)
+        }
+        if (same != null) {
+            out.delete()
+            same to false
+        } else {
+            out to true
+        }
+    }
+
+    private fun sameContent(a: File, b: File): Boolean =
+        a.inputStream().buffered().use { x ->
+            b.inputStream().buffered().use { y ->
+                var byte: Int
+                do {
+                    byte = x.read()
+                    if (byte != y.read()) return false
+                } while (byte != -1)
+                true
+            }
+        }
+
     /** Guarda una copia fuera de la app (destino elegido por el usuario). */
     suspend fun exportTo(doc: PdfDoc, uri: Uri) = withContext(Dispatchers.IO) {
         context.contentResolver.openOutputStream(uri).use { out ->

@@ -9,11 +9,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +34,7 @@ import com.unsa.vicscanner.data.ThemeMode
 
 @Composable
 fun SettingsScreen(padding: PaddingValues, prefs: Prefs, library: PdfLibrary) {
+    var showChangelog by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
     ) {
@@ -52,8 +61,24 @@ fun SettingsScreen(padding: PaddingValues, prefs: Prefs, library: PdfLibrary) {
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
         Section("Acerca de")
-        Text("VicScanner 1.0 · gratis y sin anuncios", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("VicScanner ${BuildConfig.VERSION_NAME} · gratis y sin anuncios", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.fillMaxWidth().clickable { showChangelog = true }.padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("Novedades")
+                Text(
+                    "Lo que cambia en cada versión",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
+    if (showChangelog) ChangelogSheet(onDismiss = { showChangelog = false })
 }
 
 @Composable

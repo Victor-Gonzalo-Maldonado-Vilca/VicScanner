@@ -1,0 +1,100 @@
+package com.unsa.vicscanner
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Una versión de VicScanner: número, título corto y lo que cambió. */
+class Release(val version: String, val title: String, val changes: List<String>)
+
+/**
+ * Historial de actualizaciones, de la más nueva a la más antigua.
+ *
+ * Al cambiar algo en la app: subir `versionName` en build.gradle.kts (actualización grande: primer número, 1.4 → 2.0;
+ * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
+ */
+val releases = listOf(
+    Release("1.2", "Abrir con VicScanner", listOf(
+        "Al tocar un PDF en otra app puedes elegir VicScanner: se guarda una copia y se abre.",
+        "Tus documentos ya no entran en la copia de seguridad de Android: se quedan solo en tu teléfono.",
+        "Nuevo panel de Novedades en Ajustes, con lo que cambia en cada versión.",
+    )),
+    Release("1.1", "Zoom en el visor", listOf(
+        "Toca una página para verla a pantalla completa y amplíala con dos dedos o doble toque.",
+        "Al cerrar un PDF protegido se borra la copia temporal sin contraseña.",
+    )),
+    Release("1.0", "Primera versión", listOf(
+        "Escanea documentos, toma fotos o convierte imágenes en PDF.",
+        "Une, divide, comprime, firma, rota y protege tus PDF.",
+        "Edita páginas y añade notas desde el visor.",
+        "Tema claro, oscuro o automático.",
+    )),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChangelogSheet(onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Text(
+            "Novedades",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+        LazyColumn(
+            Modifier.fillMaxWidth().testTag("novedades"),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp),
+        ) {
+            items(releases, key = { it.version }) { release ->
+                Column(Modifier.padding(vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            release.version,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(release.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (release.version == BuildConfig.VERSION_NAME) {
+                            Text("Actual", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    release.changes.forEach { change ->
+                        Row(Modifier.padding(top = 8.dp)) {
+                            Text("•", color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text(change, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

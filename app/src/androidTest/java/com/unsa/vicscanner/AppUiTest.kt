@@ -2,6 +2,7 @@ package com.unsa.vicscanner
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -410,7 +413,51 @@ class AppUiTest {
         assertTrue("el PDF debe contener las fotos", created.length() > 20_000)
     }
 
+    /* ---------- Abrir con ---------- */
+
+    private fun openFromOutside(file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").setPackage(context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+        Thread.sleep(1_500) // mientras cambia de pantalla no hay interfaz que consultar
+    }
+
+    @Test
+    fun abrir_con_guarda_una_copia_y_no_la_repite() {
+        val outside = TestPdfs.make(File(context.cacheDir, "pruebas/Recibido.pdf"), 4, "RECIBIDO")
+        openFromOutside(outside)
+        waitText("1 de 4")
+        assertEquals(4, pages("Recibido.pdf"))
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Archivos Recientes")
+
+        openFromOutside(outside)
+        waitText("1 de 4")
+        assertEquals("no debe duplicar el mismo PDF", 4, docs.listFiles()!!.size)
+    }
+
+    @Test
+    fun abrir_con_rechaza_lo_que_no_es_pdf() {
+        val fake = File(context.cacheDir, "pruebas/falso.pdf").apply { parentFile!!.mkdirs(); writeText("hola") }
+        openFromOutside(fake)
+        Thread.sleep(2_000)
+        assertEquals(3, docs.listFiles()!!.size)
+        waitText("Archivos Recientes")
+    }
+
     /* ---------- Ajustes ---------- */
+
+    @Test
+    fun novedades_muestra_la_version_actual() {
+        assertEquals("falta la entrada de esta versión en Changelog.kt", BuildConfig.VERSION_NAME, releases.first().version)
+        rule.onNodeWithText("Ajustes").performClick()
+        waitText("VicScanner ${BuildConfig.VERSION_NAME}", substring = true)
+        rule.onNodeWithText("Novedades").performScrollTo().performClick()
+        waitText(releases.first().title)
+        rule.onNodeWithText("Actual").assertIsDisplayed()
+    }
 
     @Test
     fun ajustes_guarda_tema_y_calidad() {
