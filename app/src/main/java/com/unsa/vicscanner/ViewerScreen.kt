@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,8 +82,14 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var annotating by remember { mutableStateOf(false) }
 
-    // Si el PDF tiene contraseña, se abre una copia temporal sin protección.
+    var fullPage by remember(doc.name) { mutableStateOf<Int?>(null) }
+    val gridState = rememberLazyGridState()
+
+    // Si el PDF tiene contraseña, se abre una copia temporal sin protección, que se borra al salir.
     var unlocked by remember(doc.name) { mutableStateOf<File?>(null) }
+    DisposableEffect(doc.name) {
+        onDispose { unlocked?.delete() }
+    }
     var unlockedPages by remember(doc.name) { mutableStateOf(0) }
     val needsPassword = doc.locked && unlocked == null
     val renderFile = unlocked ?: doc.file
@@ -101,6 +109,11 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                 selected = emptySet()
             }
         }
+    }
+
+    fullPage?.let { page ->
+        PageViewer(renderFile, pages, page, onClose = { fullPage = null })
+        return
     }
 
     Scaffold(
@@ -191,7 +204,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
             PasswordPrompt(
                 modifier = Modifier.fillMaxSize().padding(inner),
                 onSubmit = { password ->
-                    val out = File(context.cacheDir, "abierto_${doc.name}")
+                    val out = File(PdfLibrary.unlockedDir(context), doc.name)
                     try {
                         withContext(Dispatchers.IO) { PdfOps.unlock(doc.file, out, password) }
                         unlockedPages = PdfRender.pageCount(out)
@@ -202,11 +215,14 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                     } catch (e: Exception) {
                         context.toast("Error: ${e.message}")
                         false
+                    } finally {
+                        if (unlocked != out) out.delete()
                     }
                 },
             )
         } else {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(if (singleColumn) 1 else 2),
                 modifier = Modifier.fillMaxSize().padding(inner),
                 contentPadding = PaddingValues(16.dp),
@@ -230,8 +246,9 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                                         RoundedCornerShape(6.dp),
                                     ) else Modifier
                                 )
-                                .clickable(enabled = editing) {
-                                    selected = if (isSelected) selected - index else selected + index
+                                .clickable(onClickLabel = if (editing) "Seleccionar" else "Ampliar página") {
+                                    if (editing) selected = if (isSelected) selected - index else selected + index
+                                    else fullPage = index
                                 },
                         )
                         Text(

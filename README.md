@@ -30,6 +30,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 
 **Organizar y editar**
 - Buscar, renombrar, eliminar, compartir y guardar una copia fuera de la app
+- Ver cada página a pantalla completa, con zoom de dos dedos o doble toque
 - Rotar o eliminar páginas sueltas y añadir notas de texto desde el visor
 - Tema claro, oscuro o automático, y tres calidades para las fotos
 
@@ -56,7 +57,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 33 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 35 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -83,6 +84,7 @@ app/src/main/java/com/unsa/vicscanner/
 ├── CameraScreen.kt      cámara
 ├── ToolScreens.kt       herramientas PDF
 ├── ViewerScreen.kt      visor, edición y notas
+├── PageViewer.kt        página completa con zoom
 ├── SettingsScreen.kt    ajustes
 └── data/                biblioteca, operaciones PDF y preferencias
 ```

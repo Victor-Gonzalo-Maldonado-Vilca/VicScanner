@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PdfOps.init(this)
+        PdfLibrary.clearUnlocked(this)
         enableEdgeToEdge()
         setContent {
             val prefs = remember { Prefs(applicationContext) }

@@ -4,10 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -19,11 +22,15 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
 import org.junit.After
@@ -70,6 +77,10 @@ class AppUiTest {
     private fun waitText(text: String, timeout: Long = 20_000, substring: Boolean = false) =
         rule.waitUntil(timeout) { exists(text, substring) }
     private fun file(name: String) = File(docs, name)
+    private fun unlockedCopies() = PdfLibrary.unlockedDir(context).listFiles()!!.size
+    private fun zoom(page: Int): String? = rule.onAllNodes(hasTestTag("pagina_completa_$page")).fetchSemanticsNodes()
+        .firstOrNull()?.config?.getOrNull(SemanticsProperties.StateDescription)
+    private fun waitZoom(page: Int, value: String) = rule.waitUntil(10_000) { zoom(page) == value }
     private fun pages(name: String) = PdfOps.pageCount(file(name))
     private fun text(name: String): String = PDDocument.load(file(name)).use { PDFTextStripper().getText(it) }
     private fun rotations(name: String): List<Int> =
@@ -145,6 +156,37 @@ class AppUiTest {
         waitText("1 de 3")
         rule.onNodeWithContentDescription("Atrás").performClick()
         waitText("Archivos Recientes")
+    }
+
+    @Test
+    fun ampliar_una_pagina_y_pasar_a_la_siguiente() {
+        rule.onNodeWithText("Informe.pdf").performClick()
+        waitText("1 de 3")
+        rule.onNodeWithTag("pagina_1").performClick()
+        waitZoom(1, "Zoom 100 %")
+        rule.waitForIdle()
+        Thread.sleep(800) // la página tarda un momento en dibujarse
+
+        val page = rule.onNodeWithTag("pagina_completa_1")
+        page.performTouchInput { doubleClick() }
+        waitZoom(1, "Zoom 250 %")
+        page.performTouchInput { swipeLeft() } // ampliada: mueve la página, no pasa a la siguiente
+        rule.waitForIdle()
+        assertTrue(exists("1 de 3"))
+        page.performTouchInput { doubleClick() }
+        waitZoom(1, "Zoom 100 %")
+
+        page.performTouchInput {
+            pinch(center - Offset(60f, 0f), center - Offset(180f, 0f), center + Offset(60f, 0f), center + Offset(180f, 0f))
+        }
+        rule.waitUntil(5_000) { zoom(1).let { it != null && it != "Zoom 100 %" } }
+        page.performTouchInput { doubleClick() }
+        waitZoom(1, "Zoom 100 %")
+
+        page.performTouchInput { swipeLeft() }
+        waitText("2 de 3")
+        rule.onNodeWithContentDescription("Cerrar página").performClick()
+        waitText("Compartir PDF")
     }
 
     @Test
@@ -289,6 +331,24 @@ class AppUiTest {
         rule.onNodeWithText("Abrir").performClick()
         waitText("1 de 2")
         rule.onNodeWithText("Editar").assertIsNotEnabled()
+        assertEquals("la copia sin contraseña existe mientras se ve", 1, unlockedCopies())
+        rule.onNodeWithTag("pagina_1").performClick() // también se puede ampliar
+        waitZoom(1, "Zoom 100 %")
+        rule.onNodeWithContentDescription("Cerrar página").performClick()
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Herramientas PDF")
+        rule.waitUntil(5_000) { unlockedCopies() == 0 }
+    }
+
+    @Test
+    fun al_iniciar_borra_copias_sin_contrasena_olvidadas() {
+        scenario.close()
+        File(context.cacheDir, "abierto_viejo.pdf").writeText("x")
+        File(PdfLibrary.unlockedDir(context), "otro.pdf").writeText("x")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Informe.pdf")
+        assertEquals(0, unlockedCopies())
+        assertFalse(File(context.cacheDir, "abierto_viejo.pdf").exists())
     }
 
     @Test

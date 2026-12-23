@@ -104,6 +104,15 @@ class PdfLibrary(private val context: Context) {
         }
 
     companion object {
+        /** Copias temporales sin contraseña de los PDF protegidos; solo existen mientras se ven. */
+        fun unlockedDir(context: Context): File = File(context.cacheDir, "abiertos").apply { mkdirs() }
+
+        /** Borra las copias que quedaron si la app se cerró de golpe (y las que dejaba la versión anterior). */
+        fun clearUnlocked(context: Context) {
+            unlockedDir(context).deleteRecursively()
+            context.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("abierto_") }?.forEach { it.delete() }
+        }
+
         fun cleanName(name: String): String =
             name.trim().removeSuffix(".pdf").removeSuffix(".PDF")
                 .replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().take(80)
