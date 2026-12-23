@@ -30,7 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -179,14 +182,29 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
 
+        val roundButton = Modifier.size(54.dp).background(Color(0x99000000), CircleShape)
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 20.dp)) {
             if (captures.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton(enabled = !busy, onClick = { captures.forEach { it.delete() }; captures.clear() }) {
-                        Text("Descartar", color = Color.White)
-                    }
+                    Button(
+                        enabled = !busy,
+                        onClick = { captures.forEach { it.delete() }; captures.clear() },
+                        shape = ButtonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0x99000000),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0x66000000),
+                            disabledContentColor = Color.LightGray,
+                        ),
+                        modifier = Modifier.height(54.dp),
+                    ) { Text("Descartar", fontWeight = FontWeight.SemiBold) }
                     Spacer(Modifier.size(12.dp))
-                    Button(enabled = !busy, onClick = { createPdf() }) { Text("Crear PDF (${captures.size})") }
+                    PrimaryButton(
+                        "Crear PDF (${captures.size})",
+                        onClick = { createPdf() },
+                        icon = Icons.Outlined.PictureAsPdf,
+                        enabled = !busy,
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -195,10 +213,10 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = {
+                IconButton(modifier = roundButton, onClick = {
                     pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) {
-                    Icon(Icons.Outlined.PhotoLibrary, "Galería", tint = Color.White, modifier = Modifier.size(32.dp))
+                    Icon(Icons.Outlined.PhotoLibrary, "Galería", tint = Color.White, modifier = Modifier.size(26.dp))
                 }
                 Box(
                     Modifier
@@ -213,12 +231,12 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
                 ) {
                     if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 3.dp)
                 }
-                IconButton(enabled = granted, onClick = { flash = !flash }) {
+                IconButton(modifier = roundButton, enabled = granted, onClick = { flash = !flash }) {
                     Icon(
                         if (flash) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
                         if (flash) "Flash activado" else "Flash apagado",
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }

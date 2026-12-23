@@ -22,7 +22,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
@@ -31,7 +35,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
@@ -120,7 +124,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
         topBar = {
             TopAppBar(
-                title = { Text(doc.name, maxLines = 1) },
+                title = { Text(doc.name, fontSize = 18.sp, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Atrás") }
                 },
@@ -142,7 +146,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
             )
         },
         bottomBar = {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            BottomPanel {
                 if (editing) {
                     Text(
                         if (selected.isEmpty()) "Toca las páginas que quieras cambiar"
@@ -151,51 +155,53 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    ) {
-                        FilledTonalButton(
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionTile(
+                            "Rotar",
+                            Icons.AutoMirrored.Outlined.RotateRight,
                             enabled = selected.isNotEmpty() && !working,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 val sel = selected
                                 modify("Páginas rotadas") { i, o -> PdfOps.rotate(i, o, 90, sel) }
                             },
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.RotateRight, null)
-                            Text(" Rotar")
-                        }
-                        FilledTonalButton(
+                        )
+                        ActionTile(
+                            "Eliminar",
+                            Icons.Outlined.Delete,
                             enabled = selected.isNotEmpty() && selected.size < pages && !working,
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 val sel = selected
                                 modify("Páginas eliminadas") { i, o -> PdfOps.deletePages(i, o, sel) }
                             },
-                        ) {
-                            Icon(Icons.Outlined.Delete, null)
-                            Text(" Eliminar")
-                        }
-                        Button(onClick = { editing = false; selected = emptySet() }) { Text("Listo") }
+                        )
+                        ActionTile(
+                            "Listo",
+                            Icons.Outlined.Check,
+                            container = MaterialTheme.colorScheme.primary,
+                            content = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.weight(1f),
+                            onClick = { editing = false; selected = emptySet() },
+                        )
                     }
                 } else {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    ) {
-                        FilledTonalButton(enabled = !doc.locked, onClick = { editing = true }) { Text("Editar") }
-                        FilledTonalButton(enabled = !doc.locked, onClick = onSign) { Text("Firmar") }
-                        FilledTonalButton(enabled = !doc.locked, onClick = { annotating = true }) { Text("Anotar") }
+                    val free = !doc.locked
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionTile("Editar", Icons.Outlined.Edit, { editing = true }, Modifier.weight(1f), enabled = free)
+                        ActionTile("Firmar", Icons.Outlined.Draw, onSign, Modifier.weight(1f), enabled = free)
+                        ActionTile("Anotar", Icons.Outlined.EditNote, { annotating = true }, Modifier.weight(1f), enabled = free)
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Button(
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton(
+                        "Compartir PDF",
                         onClick = { context.sharePdf(doc.file) },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) {
-                        Icon(Icons.Outlined.Share, null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Compartir PDF", fontWeight = FontWeight.SemiBold)
-                    }
+                        icon = Icons.Outlined.Share,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         },
@@ -338,6 +344,8 @@ private fun PasswordPrompt(modifier: Modifier, onSubmit: suspend (String) -> Boo
         Spacer(Modifier.height(8.dp))
         Button(
             enabled = password.isNotEmpty() && !busy,
+            shape = ButtonShape,
+            modifier = Modifier.height(50.dp),
             onClick = {
                 scope.launch(Dispatchers.Main) {
                     busy = true

@@ -12,7 +12,7 @@ val Slate = Color(0xFF6A89A7)
 val Mist = Color(0xFFBDDDFC)
 val Sky = Color(0xFF88BDF2)
 val Night = Color(0xFF2B3E50)
-val Blue = Color(0xFF2196F3)
+val Blue = Color(0xFF1976D2)
 val Ink = Color(0xFF1B2A3A)
 
 private val LightColors = lightColorScheme(

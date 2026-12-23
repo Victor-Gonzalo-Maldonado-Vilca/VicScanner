@@ -95,6 +95,7 @@ app/src/main/java/com/unsa/vicscanner/
 ├── PageViewer.kt        página completa con zoom
 ├── OpenPdfActivity.kt   recibe los PDF de "Abrir con"
 ├── SettingsScreen.kt    ajustes
+├── Buttons.kt           botones comunes
 ├── Changelog.kt         novedades de cada versión
 └── data/                biblioteca, operaciones PDF y preferencias
 ```

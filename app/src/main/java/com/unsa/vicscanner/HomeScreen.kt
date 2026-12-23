@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -118,10 +117,10 @@ fun HomeScreen(
             Spacer(Modifier.height(16.dp))
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { QuickAction("Tomar Foto", Icons.Outlined.CameraAlt, onCamera) }
-                item { QuickAction("Escanear PDF", Icons.Outlined.DocumentScanner, onScan) }
-                item { QuickAction("Imágenes a PDF", Icons.Outlined.Image, onImages) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction("Escanear PDF", Icons.Outlined.DocumentScanner, onScan, Modifier.weight(1f), main = true)
+                QuickAction("Tomar Foto", Icons.Outlined.CameraAlt, onCamera, Modifier.weight(1f))
+                QuickAction("Imágenes a PDF", Icons.Outlined.Image, onImages, Modifier.weight(1f))
             }
             Spacer(Modifier.height(20.dp))
             Text("Archivos Recientes", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -197,25 +196,33 @@ fun HomeScreen(
     }
 }
 
+/** Acción rápida de Inicio; la principal va en el color de la app. */
 @Composable
-private fun QuickAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun QuickAction(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier, main: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
-        modifier = Modifier.width(140.dp).height(96.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.height(108.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = if (main) colors.primary else colors.primaryContainer,
+            contentColor = if (main) colors.onPrimary else colors.onPrimaryContainer,
         ),
     ) {
         Column(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(icon, null, Modifier.size(32.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(label, fontWeight = FontWeight.Medium, maxLines = 1)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

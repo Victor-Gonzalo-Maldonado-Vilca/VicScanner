@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,16 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -59,7 +54,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,21 +87,31 @@ fun ToolsScreen(padding: PaddingValues, onTool: (Tool) -> Unit) {
             items(Tool.entries) { tool ->
                 Card(
                     onClick = { onTool(tool) },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1.05f),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
                 ) {
-                    Column(
-                        Modifier.fillMaxSize().padding(8.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(tool.icon, null, Modifier.size(52.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text(tool.title, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                    Column(Modifier.padding(14.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) { Icon(tool.icon, null, Modifier.size(26.dp)) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(tool.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            tool.summary,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -276,17 +280,15 @@ fun ToolScreen(
             )
         },
         bottomBar = {
-            Button(
-                onClick = { run() },
-                enabled = ready,
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp).testTag("aplicar"),
-            ) {
-                if (working) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text("  Procesando…")
-                } else {
-                    Text(tool.action, fontWeight = FontWeight.SemiBold)
-                }
+            BottomPanel {
+                PrimaryButton(
+                    text = tool.action,
+                    icon = tool.icon,
+                    onClick = { run() },
+                    enabled = ready,
+                    working = working,
+                    modifier = Modifier.fillMaxWidth().testTag("aplicar"),
+                )
             }
         },
     ) { inner ->
@@ -299,12 +301,9 @@ fun ToolScreen(
                 item {
                     Text("Elige las fotos. Cada una será una página, en el orden en que las agregues.")
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = {
+                    SecondaryButton("Elegir imágenes", Icons.Outlined.Image, modifier = Modifier.fillMaxWidth(), onClick = {
                         pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) {
-                        Icon(Icons.Outlined.Image, null)
-                        Text("  Elegir imágenes")
-                    }
+                    })
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (images.isEmpty()) "Ninguna imagen elegida" else "${images.size} imagen(es) lista(s)",
@@ -340,10 +339,13 @@ fun ToolScreen(
                     )
                 }
                 item {
-                    OutlinedButton(onClick = { importPdf.launch(arrayOf("application/pdf")) }) {
-                        Icon(Icons.Outlined.FileOpen, null)
-                        Text("  Importar del dispositivo")
-                    }
+                    Spacer(Modifier.height(4.dp))
+                    SecondaryButton(
+                        "Importar del dispositivo",
+                        Icons.Outlined.FileOpen,
+                        onClick = { importPdf.launch(arrayOf("application/pdf")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -376,7 +378,7 @@ fun ToolScreen(
                             )
                         }
                         Tool.COMPRESS -> {
-                            Chips(compressLevels.map { it.first }, level) { level = it }
+                            OptionBar(compressLevels.map { it.first }, level) { level = it }
                             Text(
                                 "Las páginas se guardan como imágenes: reduce mucho los PDF escaneados, " +
                                     "pero el texto ya no se podrá seleccionar. El original no se modifica.",
@@ -384,7 +386,7 @@ fun ToolScreen(
                                 fontSize = 13.sp,
                             )
                         }
-                        Tool.ROTATE -> Chips(listOf("90° derecha", "180°", "90° izquierda"), listOf(90, 180, 270).indexOf(degrees)) {
+                        Tool.ROTATE -> OptionBar(listOf("90° derecha", "180°", "90° izquierda"), listOf(90, 180, 270).indexOf(degrees)) {
                             degrees = listOf(90, 180, 270)[it]
                         }
                         Tool.PROTECT -> {
@@ -416,7 +418,7 @@ fun ToolScreen(
                                     modifier = Modifier.width(110.dp).testTag("campo_pagina"),
                                 )
                             }
-                            Chips(
+                            OptionBar(
                                 listOf(Place.BOTTOM_LEFT, Place.BOTTOM_CENTER, Place.BOTTOM_RIGHT).map { it.label },
                                 listOf(Place.BOTTOM_LEFT, Place.BOTTOM_CENTER, Place.BOTTOM_RIGHT).indexOf(place),
                             ) { place = listOf(Place.BOTTOM_LEFT, Place.BOTTOM_CENTER, Place.BOTTOM_RIGHT)[it] }
@@ -425,15 +427,6 @@ fun ToolScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Chips(labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { i, label ->
-            FilterChip(selected = i == selectedIndex, onClick = { onSelect(i) }, label = { Text(label, maxLines = 1) })
         }
     }
 }

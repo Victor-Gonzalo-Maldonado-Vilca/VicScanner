@@ -34,6 +34,11 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("1.3", "Botones renovados", listOf(
+        "Los botones tienen iconos, el mismo tamaño y colores que se leen mejor.",
+        "Inicio muestra las tres acciones rápidas completas y Funciones explica para qué sirve cada herramienta.",
+        "Los botones de abajo ya no quedan debajo de la barra del sistema.",
+    )),
     Release("1.2", "Abrir con VicScanner", listOf(
         "Al tocar un PDF en otra app puedes elegir VicScanner: se guarda una copia y se abre.",
         "Tus documentos ya no entran en la copia de seguridad de Android: se quedan solo en tu teléfono.",
