@@ -1,0 +1,227 @@
+package com.unsa.vicscanner
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FlashOff
+import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.unsa.vicscanner.data.Images
+import com.unsa.vicscanner.data.PdfLibrary
+import com.unsa.vicscanner.data.PdfOps
+import com.unsa.vicscanner.data.ScanQuality
+import com.unsa.vicscanner.ui.theme.Sky
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Cámara: cada foto es una página; "Crear PDF" las junta en un documento. */
+@Composable
+fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuality, onCreated: (String) -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    LaunchedEffect(Unit) { if (!granted) askPermission.launch(Manifest.permission.CAMERA) }
+
+    val captures = remember { mutableStateListOf<File>() }
+    var flash by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val imageCapture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
+    LaunchedEffect(flash) {
+        imageCapture.flashMode = if (flash) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+    }
+
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        scope.launch(Dispatchers.Main) { captures.addAll(Images.copyToCache(context, uris)) }
+    }
+
+    fun takePhoto() {
+        val file = Images.newCaptureFile(context)
+        busy = true
+        imageCapture.takePicture(
+            ImageCapture.OutputFileOptions.Builder(file).build(),
+            ContextCompat.getMainExecutor(context),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    captures.add(file)
+                    busy = false
+                }
+
+                override fun onError(e: ImageCaptureException) {
+                    busy = false
+                    context.toast("No se pudo tomar la foto: ${e.message}")
+                }
+            },
+        )
+    }
+
+    fun createPdf() {
+        scope.launch(Dispatchers.Main) {
+            busy = true
+            try {
+                val list = captures.toList()
+                val out = library.newFile(PdfLibrary.timestampName("Escaneo"))
+                withContext(Dispatchers.IO) {
+                    PdfOps.imagesToPdf(list.size, out, quality.jpeg) { i -> Images.decode(list[i], quality.maxDim) }
+                    list.forEach { it.delete() }
+                }
+                captures.clear()
+                library.refresh()
+                context.toast("PDF creado con ${list.size} página(s)")
+                onCreated(out.name)
+            } catch (e: Exception) {
+                context.toast("Error: ${e.message}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF1B242D)).padding(padding)) {
+        if (!granted) {
+            Column(
+                Modifier.align(Alignment.Center).padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "VicScanner necesita permiso para usar la cámara y fotografiar tus documentos.",
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { askPermission.launch(Manifest.permission.CAMERA) }) { Text("Permitir cámara") }
+                TextButton(onClick = {
+                    pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text("Usar fotos de la galería") }
+            }
+        } else {
+            val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+            DisposableEffect(lifecycleOwner) {
+                val future = ProcessCameraProvider.getInstance(context)
+                future.addListener({
+                    try {
+                        val provider = future.get()
+                        val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                        provider.unbindAll()
+                        provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
+                    } catch (e: Exception) {
+                        context.toast("No se pudo abrir la cámara: ${e.message}")
+                    }
+                }, ContextCompat.getMainExecutor(context))
+                onDispose { runCatching { future.get().unbindAll() } }
+            }
+            AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+        }
+
+        Text(
+            if (captures.isEmpty()) "Apunta al documento y toma la foto" else "${captures.size} página(s) capturada(s)",
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 16.dp)
+                .background(Color(0x99000000), CircleShape)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 20.dp)) {
+            if (captures.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(enabled = !busy, onClick = { captures.forEach { it.delete() }; captures.clear() }) {
+                        Text("Descartar", color = Color.White)
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Button(enabled = !busy, onClick = { createPdf() }) { Text("Crear PDF (${captures.size})") }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = {
+                    pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) {
+                    Icon(Icons.Outlined.PhotoLibrary, "Galería", tint = Color.White, modifier = Modifier.size(32.dp))
+                }
+                Box(
+                    Modifier
+                        .size(76.dp)
+                        .border(4.dp, Color.White, CircleShape)
+                        .padding(6.dp)
+                        .background(if (granted && !busy) Sky else Color.Gray, CircleShape)
+                        .testTag("obturador")
+                        .semantics { contentDescription = "Tomar foto" }
+                        .clickable(enabled = granted && !busy) { takePhoto() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 3.dp)
+                }
+                IconButton(enabled = granted, onClick = { flash = !flash }) {
+                    Icon(
+                        if (flash) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
+                        if (flash) "Flash activado" else "Flash apagado",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
+        }
+    }
+}

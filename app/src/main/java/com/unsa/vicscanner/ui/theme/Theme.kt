@@ -11,29 +11,36 @@ import androidx.compose.ui.graphics.Color
 val Slate = Color(0xFF6A89A7)
 val Mist = Color(0xFFBDDDFC)
 val Sky = Color(0xFF88BDF2)
-val Night = Color(0xFF384959)
+val Night = Color(0xFF2B3E50)
+val Blue = Color(0xFF2196F3)
+val Ink = Color(0xFF1B2A3A)
 
 private val LightColors = lightColorScheme(
-    primary = Sky,
-    onPrimary = Night,
+    primary = Blue,
+    onPrimary = Color.White,
     primaryContainer = Mist,
-    onPrimaryContainer = Night,
+    onPrimaryContainer = Ink,
     secondary = Slate,
     onSecondary = Color.White,
     secondaryContainer = Mist,
-    onSecondaryContainer = Night,
-    background = Color(0xFFF3F7FB),
-    onBackground = Color(0xFF1F2B36),
+    onSecondaryContainer = Ink,
+    background = Color.White,
+    onBackground = Ink,
     surface = Color.White,
-    onSurface = Color(0xFF1F2B36),
-    surfaceVariant = Color(0xFFE6EDF4),
-    onSurfaceVariant = Color(0xFF52697F),
+    onSurface = Ink,
+    surfaceVariant = Color(0xFFEBEEF2),
+    onSurfaceVariant = Color(0xFF55687B),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7F9FB),
+    surfaceContainer = Color(0xFFF3F6F9),
+    surfaceContainerHigh = Color(0xFFEDF1F5),
+    surfaceContainerHighest = Color(0xFFE6EBF0),
     outline = Slate,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Sky,
-    onPrimary = Color(0xFF14202B),
+    primary = Color(0xFF64B5F6),
+    onPrimary = Color(0xFF0D1B2A),
     primaryContainer = Night,
     onPrimaryContainer = Mist,
     secondary = Slate,
@@ -46,6 +53,11 @@ private val DarkColors = darkColorScheme(
     onSurface = Color(0xFFE6EDF4),
     surfaceVariant = Color(0xFF2A3947),
     onSurfaceVariant = Color(0xFFA9BACB),
+    surfaceContainerLowest = Color(0xFF111820),
+    surfaceContainerLow = Color(0xFF1A232D),
+    surfaceContainer = Color(0xFF1E2833),
+    surfaceContainerHigh = Color(0xFF26323F),
+    surfaceContainerHighest = Color(0xFF2F3D4B),
     outline = Slate,
 )
 

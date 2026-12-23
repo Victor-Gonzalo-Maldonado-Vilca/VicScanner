@@ -1,0 +1,257 @@
+package com.unsa.vicscanner.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import java.io.File
+
+/** Dónde se coloca la firma o la nota dentro de la página. */
+enum class Place(val label: String) {
+    BOTTOM_LEFT("Abajo izquierda"),
+    BOTTOM_CENTER("Abajo centro"),
+    BOTTOM_RIGHT("Abajo derecha"),
+    TOP("Arriba"),
+}
+
+/**
+ * Operaciones sobre PDF. Todas son bloqueantes: llamarlas fuera del hilo principal.
+ * La entrada y la salida deben ser archivos distintos (usar [inPlace] para modificar uno).
+ */
+object PdfOps {
+
+    fun init(context: Context) = PDFBoxResourceLoader.init(context.applicationContext)
+
+    /**
+     * "1-3, 5, 7-9" -> rangos con base 0. Vacío = una parte por página.
+     * Lanza IllegalArgumentException con un mensaje en español si algo no es válido.
+     */
+    fun parseRanges(text: String, pageCount: Int): List<IntRange> {
+        if (text.isBlank()) return (0 until pageCount).map { it..it }
+        return text.split(",").map { raw ->
+            val part = raw.trim()
+            val m = Regex("^(\\d+)(?:\\s*-\\s*(\\d+))?$").matchEntire(part)
+                ?: throw IllegalArgumentException("Rango no válido: \"$part\"")
+            val a = m.groupValues[1].toInt()
+            val b = m.groupValues[2].ifEmpty { m.groupValues[1] }.toInt()
+            if (a < 1 || b > pageCount || a > b) {
+                throw IllegalArgumentException("Rango fuera de límites: $part (el PDF tiene $pageCount páginas)")
+            }
+            (a - 1)..(b - 1)
+        }
+    }
+
+    fun pageCount(file: File): Int = PDDocument.load(file).use { it.numberOfPages }
+
+    fun merge(inputs: List<File>, out: File) {
+        require(inputs.size >= 2) { "Elige al menos dos PDF" }
+        PDFMergerUtility().apply {
+            inputs.forEach { addSource(it) }
+            destinationFileName = out.absolutePath
+            mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly())
+        }
+    }
+
+    /** Crea un PDF por cada rango. `outFor(n)` da el archivo de la parte n (desde 1). */
+    fun split(input: File, ranges: List<IntRange>, outFor: (Int) -> File): List<File> =
+        PDDocument.load(input).use { src ->
+            ranges.mapIndexed { i, range ->
+                val out = outFor(i + 1)
+                PDDocument().use { part ->
+                    for (p in range) part.importPage(src.getPage(p))
+                    part.save(out)
+                }
+                out
+            }
+        }
+
+    /** Gira las páginas indicadas (todas si `pages` es null) en múltiplos de 90°. */
+    fun rotate(input: File, out: File, degrees: Int, pages: Set<Int>? = null) {
+        require(degrees % 90 == 0) { "El giro debe ser múltiplo de 90" }
+        PDDocument.load(input).use { doc ->
+            for (i in 0 until doc.numberOfPages) {
+                if (pages == null || i in pages) {
+                    val page = doc.getPage(i)
+                    page.rotation = ((page.rotation + degrees) % 360 + 360) % 360
+                }
+            }
+            doc.save(out)
+        }
+    }
+
+    fun deletePages(input: File, out: File, pages: Set<Int>) {
+        PDDocument.load(input).use { doc ->
+            require(pages.size < doc.numberOfPages) { "No se pueden eliminar todas las páginas" }
+            pages.sortedDescending().forEach { doc.removePage(it) }
+            doc.save(out)
+        }
+    }
+
+    fun protect(input: File, out: File, password: String) {
+        require(password.isNotEmpty()) { "Escribe una contraseña" }
+        PDDocument.load(input).use { doc ->
+            val policy = StandardProtectionPolicy(password, password, AccessPermission())
+            policy.encryptionKeyLength = 128
+            doc.protect(policy)
+            doc.save(out)
+        }
+    }
+
+    /** Quita la contraseña. Lanza InvalidPasswordException si no es correcta. */
+    fun unlock(input: File, out: File, password: String) {
+        PDDocument.load(input, password).use { doc ->
+            doc.isAllSecurityToBeRemoved = true
+            doc.save(out)
+        }
+    }
+
+    /** Un PDF con una imagen por página (A4, vertical u horizontal según la imagen). */
+    fun imagesToPdf(count: Int, out: File, quality: Float = 0.85f, load: (Int) -> Bitmap) {
+        require(count > 0) { "No hay imágenes" }
+        PDDocument().use { doc ->
+            for (i in 0 until count) {
+                val bmp = load(i)
+                val landscape = bmp.width > bmp.height
+                val a4 = PDRectangle.A4
+                val box = if (landscape) PDRectangle(a4.height, a4.width) else a4
+                val page = PDPage(box)
+                doc.addPage(page)
+                val image = JPEGFactory.createFromImage(doc, bmp, quality)
+                val margin = 18f
+                val k = minOf((box.width - 2 * margin) / bmp.width, (box.height - 2 * margin) / bmp.height)
+                val w = bmp.width * k
+                val h = bmp.height * k
+                PDPageContentStream(doc, page).use {
+                    it.drawImage(image, (box.width - w) / 2, (box.height - h) / 2, w, h)
+                }
+                bmp.recycle()
+            }
+            doc.save(out)
+        }
+    }
+
+    /**
+     * Comprime convirtiendo cada página en una imagen JPEG.
+     * Reduce mucho los PDF escaneados; el texto deja de ser seleccionable.
+     */
+    fun compress(input: File, out: File, scale: Float, quality: Float) {
+        val sizes = PdfRender.pageSizes(input)
+        PDDocument().use { doc ->
+            sizes.forEachIndexed { i, (wPt, hPt) ->
+                val bmp = PdfRender.renderPage(input, i, (wPt * scale).toInt())
+                val page = PDPage(PDRectangle(wPt.toFloat(), hPt.toFloat()))
+                doc.addPage(page)
+                val image = JPEGFactory.createFromImage(doc, bmp, quality)
+                PDPageContentStream(doc, page).use { it.drawImage(image, 0f, 0f, wPt.toFloat(), hPt.toFloat()) }
+                bmp.recycle()
+            }
+            doc.save(out)
+        }
+    }
+
+    /** Estampa la imagen de la firma (fondo transparente) en una página. */
+    fun sign(input: File, out: File, signature: Bitmap, pageIndex: Int, place: Place) {
+        PDDocument.load(input).use { doc ->
+            require(pageIndex in 0 until doc.numberOfPages) { "Esa página no existe" }
+            val page = doc.getPage(pageIndex)
+            val box = page.cropBox
+            val image = LosslessFactory.createFromImage(doc, signature)
+            val margin = 36f
+            var w = box.width * 0.35f
+            var h = w * signature.height / signature.width
+            val maxH = box.height * 0.15f
+            if (h > maxH) {
+                w *= maxH / h
+                h = maxH
+            }
+            val x = when (place) {
+                Place.BOTTOM_LEFT -> box.lowerLeftX + margin
+                Place.BOTTOM_CENTER, Place.TOP -> box.lowerLeftX + (box.width - w) / 2
+                Place.BOTTOM_RIGHT -> box.upperRightX - margin - w
+            }
+            val y = if (place == Place.TOP) box.upperRightY - margin - h else box.lowerLeftY + margin
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use {
+                it.drawImage(image, x, y, w, h)
+            }
+            doc.save(out)
+        }
+    }
+
+    /** Escribe una nota de texto (en rojo) arriba o abajo de una página. */
+    fun annotate(input: File, out: File, pageIndex: Int, text: String, top: Boolean) {
+        require(text.isNotBlank()) { "Escribe la nota" }
+        PDDocument.load(input).use { doc ->
+            require(pageIndex in 0 until doc.numberOfPages) { "Esa página no existe" }
+            val page = doc.getPage(pageIndex)
+            val box = page.cropBox
+            val font = PDType1Font.HELVETICA_BOLD
+            val size = 12f
+            val margin = 36f
+            val lines = wrap(sanitize(text, font), font, size, box.width - 2 * margin)
+            val leading = size * 1.3f
+            val startY = if (top) box.upperRightY - margin - size
+            else box.lowerLeftY + margin + leading * (lines.size - 1)
+            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                cs.beginText()
+                cs.setFont(font, size)
+                @Suppress("DEPRECATION")
+                cs.setNonStrokingColor(200, 30, 30)
+                cs.newLineAtOffset(box.lowerLeftX + margin, startY)
+                lines.forEachIndexed { i, line ->
+                    if (i > 0) cs.newLineAtOffset(0f, -leading)
+                    cs.showText(line)
+                }
+                cs.endText()
+            }
+            doc.save(out)
+        }
+    }
+
+    /** Aplica una operación sobre el mismo archivo (escribe en un temporal y lo reemplaza). */
+    fun inPlace(file: File, op: (input: File, out: File) -> Unit) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        try {
+            op(file, tmp)
+            if (!file.delete() || !tmp.renameTo(file)) throw IllegalStateException("No se pudo guardar el archivo")
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    // La fuente estándar solo tiene caracteres latinos: lo demás se cambia por "?".
+    private fun sanitize(text: String, font: PDType1Font): String =
+        text.replace(Regex("\\s+"), " ").trim().map { ch ->
+            try {
+                font.encode(ch.toString())
+                ch
+            } catch (e: Exception) {
+                '?'
+            }
+        }.joinToString("")
+
+    private fun wrap(text: String, font: PDType1Font, size: Float, maxWidth: Float): List<String> {
+        val lines = mutableListOf<String>()
+        var current = ""
+        for (word in text.split(" ")) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (font.getStringWidth(candidate) / 1000f * size <= maxWidth || current.isEmpty()) {
+                current = candidate
+            } else {
+                lines += current
+                current = word
+            }
+        }
+        if (current.isNotEmpty()) lines += current
+        return lines.take(6)
+    }
+}

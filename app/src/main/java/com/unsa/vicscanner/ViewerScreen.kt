@@ -1,0 +1,335 @@
+package com.unsa.vicscanner
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.unsa.vicscanner.data.PdfDoc
+import com.unsa.vicscanner.data.PdfLibrary
+import com.unsa.vicscanner.data.PdfOps
+import com.unsa.vicscanner.data.PdfRender
+import com.unsa.vicscanner.ui.theme.Night
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var singleColumn by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Int>()) }
+    var annotating by remember { mutableStateOf(false) }
+
+    // Si el PDF tiene contraseña, se abre una copia temporal sin protección.
+    var unlocked by remember(doc.name) { mutableStateOf<File?>(null) }
+    var unlockedPages by remember(doc.name) { mutableStateOf(0) }
+    val needsPassword = doc.locked && unlocked == null
+    val renderFile = unlocked ?: doc.file
+    val pages = if (doc.locked) unlockedPages else doc.pages
+
+    fun modify(done: String, op: (File, File) -> Unit) {
+        scope.launch(Dispatchers.Main) {
+            working = true
+            try {
+                withContext(Dispatchers.IO) { PdfOps.inPlace(doc.file, op) }
+                library.refresh()
+                context.toast(done)
+            } catch (e: Exception) {
+                context.toast("Error: ${e.message}")
+            } finally {
+                working = false
+                selected = emptySet()
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        topBar = {
+            TopAppBar(
+                title = { Text(doc.name, maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Atrás") }
+                },
+                actions = {
+                    IconButton(onClick = { singleColumn = !singleColumn }) {
+                        Icon(
+                            if (singleColumn) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda,
+                            "Cambiar vista",
+                        )
+                    }
+                    IconButton(onClick = { context.sharePdf(doc.file) }) { Icon(Icons.Outlined.Share, "Compartir") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Night,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White,
+                ),
+            )
+        },
+        bottomBar = {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                if (editing) {
+                    Text(
+                        if (selected.isEmpty()) "Toca las páginas que quieras cambiar"
+                        else "${selected.size} página(s) seleccionada(s)",
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    ) {
+                        FilledTonalButton(
+                            enabled = selected.isNotEmpty() && !working,
+                            onClick = {
+                                val sel = selected
+                                modify("Páginas rotadas") { i, o -> PdfOps.rotate(i, o, 90, sel) }
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.RotateRight, null)
+                            Text(" Rotar")
+                        }
+                        FilledTonalButton(
+                            enabled = selected.isNotEmpty() && selected.size < pages && !working,
+                            onClick = {
+                                val sel = selected
+                                modify("Páginas eliminadas") { i, o -> PdfOps.deletePages(i, o, sel) }
+                            },
+                        ) {
+                            Icon(Icons.Outlined.Delete, null)
+                            Text(" Eliminar")
+                        }
+                        Button(onClick = { editing = false; selected = emptySet() }) { Text("Listo") }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    ) {
+                        FilledTonalButton(enabled = !doc.locked, onClick = { editing = true }) { Text("Editar") }
+                        FilledTonalButton(enabled = !doc.locked, onClick = onSign) { Text("Firmar") }
+                        FilledTonalButton(enabled = !doc.locked, onClick = { annotating = true }) { Text("Anotar") }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { context.sharePdf(doc.file) },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                    ) {
+                        Icon(Icons.Outlined.Share, null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Compartir PDF", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
+    ) { inner ->
+        if (needsPassword) {
+            PasswordPrompt(
+                modifier = Modifier.fillMaxSize().padding(inner),
+                onSubmit = { password ->
+                    val out = File(context.cacheDir, "abierto_${doc.name}")
+                    try {
+                        withContext(Dispatchers.IO) { PdfOps.unlock(doc.file, out, password) }
+                        unlockedPages = PdfRender.pageCount(out)
+                        unlocked = out
+                        true
+                    } catch (e: InvalidPasswordException) {
+                        false
+                    } catch (e: Exception) {
+                        context.toast("Error: ${e.message}")
+                        false
+                    }
+                },
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (singleColumn) 1 else 2),
+                modifier = Modifier.fillMaxSize().padding(inner),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(pages.coerceAtLeast(0)) { index ->
+                    val isSelected = index in selected
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PdfThumb(
+                            file = renderFile,
+                            page = index,
+                            widthPx = if (singleColumn) 1000 else 500,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.72f)
+                                .testTag("pagina_${index + 1}")
+                                .then(
+                                    if (isSelected) Modifier.border(
+                                        BorderStroke(3.dp, MaterialTheme.colorScheme.primary),
+                                        RoundedCornerShape(6.dp),
+                                    ) else Modifier
+                                )
+                                .clickable(enabled = editing) {
+                                    selected = if (isSelected) selected - index else selected + index
+                                },
+                        )
+                        Text(
+                            "${index + 1} de $pages",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (annotating) {
+        var pageText by remember { mutableStateOf("1") }
+        var note by remember { mutableStateOf("") }
+        var top by remember { mutableStateOf(true) }
+        val pageNum = pageText.toIntOrNull()
+        AlertDialog(
+            onDismissRequest = { annotating = false },
+            title = { Text("Anotar") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("Nota") },
+                        modifier = Modifier.testTag("campo_nota"),
+                    )
+                    OutlinedTextField(
+                        value = pageText,
+                        onValueChange = { pageText = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Página (1 a $pages)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.testTag("campo_pagina_nota"),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = top, onClick = { top = true }, label = { Text("Arriba") })
+                        FilterChip(selected = !top, onClick = { top = false }, label = { Text("Abajo") })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = note.isNotBlank() && pageNum != null && pageNum in 1..pages,
+                    onClick = {
+                        annotating = false
+                        val p = pageNum!! - 1
+                        val isTop = top
+                        val text = note
+                        modify("Nota añadida") { i, o -> PdfOps.annotate(i, o, p, text, isTop) }
+                    },
+                ) { Text("Añadir nota") }
+            },
+            dismissButton = { TextButton(onClick = { annotating = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun PasswordPrompt(modifier: Modifier, onSubmit: suspend (String) -> Boolean) {
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    Column(
+        modifier.padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Outlined.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Text("Este PDF está protegido", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; wrong = false },
+            label = { Text("Contraseña") },
+            singleLine = true,
+            isError = wrong,
+            supportingText = { if (wrong) Text("Contraseña incorrecta") },
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.testTag("campo_abrir_clave"),
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = password.isNotEmpty() && !busy,
+            onClick = {
+                scope.launch(Dispatchers.Main) {
+                    busy = true
+                    wrong = !onSubmit(password)
+                    busy = false
+                }
+            },
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Abrir")
+        }
+    }
+}

@@ -1,0 +1,114 @@
+package com.unsa.vicscanner.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Un PDF guardado en la app. `pages` es -1 si está protegido con contraseña. */
+data class PdfDoc(
+    val file: File,
+    val modified: Long,
+    val sizeBytes: Long,
+    val pages: Int,
+) {
+    val name: String get() = file.name
+    val baseName: String get() = file.name.removeSuffix(".pdf")
+    val locked: Boolean get() = pages < 0
+    val date: String get() = SimpleDateFormat("d MMM yyyy", Locale.forLanguageTag("es")).format(Date(modified))
+    val size: String
+        get() = when {
+            sizeBytes >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", sizeBytes / 1048576.0)
+            sizeBytes >= 1024 -> "${sizeBytes / 1024} KB"
+            else -> "$sizeBytes B"
+        }
+}
+
+/** Biblioteca de PDFs: se guardan en el almacenamiento privado de la app (files/docs). */
+class PdfLibrary(private val context: Context) {
+    val dir: File = File(context.filesDir, "docs").apply { mkdirs() }
+
+    var docs by mutableStateOf<List<PdfDoc>>(emptyList())
+        private set
+
+    suspend fun refresh() = withContext(Dispatchers.IO) {
+        docs = dir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
+            .orEmpty()
+            .sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name })
+            .map { PdfDoc(it, it.lastModified(), it.length(), PdfRender.pageCount(it)) }
+    }
+
+    /** Devuelve un archivo que no existe todavía, con nombre limpio y terminado en .pdf. */
+    fun newFile(name: String): File {
+        val base = cleanName(name).ifBlank { "Documento" }
+        var f = File(dir, "$base.pdf")
+        var n = 2
+        while (f.exists()) f = File(dir, "$base ($n).pdf").also { n++ }
+        return f
+    }
+
+    /** false si ya existe otro archivo con ese nombre. */
+    suspend fun rename(doc: PdfDoc, newName: String): Boolean = withContext(Dispatchers.IO) {
+        val base = cleanName(newName)
+        if (base.isBlank()) return@withContext false
+        val target = File(dir, "$base.pdf")
+        if (target.exists()) return@withContext false
+        val ok = doc.file.renameTo(target)
+        refresh()
+        ok
+    }
+
+    suspend fun delete(doc: PdfDoc) = withContext(Dispatchers.IO) {
+        doc.file.delete()
+        refresh()
+    }
+
+    /** Copia a la biblioteca un PDF elegido en el dispositivo. */
+    suspend fun importUri(uri: Uri, nameOverride: String? = null): File = withContext(Dispatchers.IO) {
+        val name = nameOverride ?: displayName(uri) ?: "Importado"
+        val out = newFile(name)
+        try {
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "No se pudo abrir el archivo" }
+                out.outputStream().use { input.copyTo(it) }
+            }
+            val header = ByteArray(5)
+            out.inputStream().use { it.read(header) }
+            require(String(header, Charsets.US_ASCII).startsWith("%PDF")) { "El archivo no es un PDF" }
+        } catch (e: Exception) {
+            out.delete()
+            throw e
+        }
+        out
+    }
+
+    /** Guarda una copia fuera de la app (destino elegido por el usuario). */
+    suspend fun exportTo(doc: PdfDoc, uri: Uri) = withContext(Dispatchers.IO) {
+        context.contentResolver.openOutputStream(uri).use { out ->
+            requireNotNull(out) { "No se pudo escribir en el destino" }
+            doc.file.inputStream().use { it.copyTo(out) }
+        }
+    }
+
+    private fun displayName(uri: Uri): String? =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+
+    companion object {
+        fun cleanName(name: String): String =
+            name.trim().removeSuffix(".pdf").removeSuffix(".PDF")
+                .replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().take(80)
+
+        fun timestampName(prefix: String): String =
+            prefix + "_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    }
+}

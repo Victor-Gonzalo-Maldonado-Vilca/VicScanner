@@ -1,11 +1,15 @@
 package com.unsa.vicscanner
 
-import android.content.Intent
+import android.app.Activity
+import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Home
@@ -20,11 +24,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -33,15 +40,31 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.unsa.vicscanner.data.PdfLibrary
+import com.unsa.vicscanner.data.PdfOps
+import com.unsa.vicscanner.data.Prefs
+import com.unsa.vicscanner.data.ThemeMode
 import com.unsa.vicscanner.ui.theme.VicScannerTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PdfOps.init(this)
         enableEdgeToEdge()
         setContent {
-            VicScannerTheme {
-                VicScannerApp()
+            val prefs = remember { Prefs(applicationContext) }
+            val dark = when (prefs.theme) {
+                ThemeMode.AUTO -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            VicScannerTheme(darkTheme = dark) {
+                VicScannerApp(prefs)
             }
         }
     }
@@ -52,27 +75,61 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab("home", "Inicio", Icons.Outlined.Home),
     Tab("camera", "Cámara", Icons.Outlined.CameraAlt),
-    Tab("tools", "Funciones PDF", Icons.Outlined.PictureAsPdf),
+    Tab("tools", "Funciones", Icons.Outlined.PictureAsPdf),
     Tab("settings", "Ajustes", Icons.Outlined.Settings),
 )
 
 @Composable
-fun VicScannerApp() {
+fun VicScannerApp(prefs: Prefs) {
     val nav = rememberNavController()
     val context = LocalContext.current
-    val docs = remember { mutableStateListOf(*sampleDocs.toTypedArray()) }
+    val scope = rememberCoroutineScope()
+    val library = remember { PdfLibrary(context.applicationContext) }
+    LaunchedEffect(Unit) { library.refresh() }
+
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val showBars = route in tabs.map { it.route }
 
-    val soon: (String) -> Unit = { name ->
-        Toast.makeText(context, "$name: próximamente", Toast.LENGTH_SHORT).show()
-    }
-    val share: (PdfDoc) -> Unit = { doc ->
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Documento: ${doc.name}")
+    // Iconos de la barra de estado: blancos sobre la cámara y el visor (fondo oscuro siempre) y en tema oscuro
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val lightStatusIcons = darkTheme || route == "camera" || route == "viewer/{name}"
+    SideEffect {
+        context.findActivity()?.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !lightStatusIcons
         }
-        context.startActivity(Intent.createChooser(send, "Compartir PDF"))
+    }
+    val openViewer: (String) -> Unit = { name -> nav.navigate("viewer/${Uri.encode(name)}") }
+
+    // Escáner de documentos de Google (detecta bordes y endereza la hoja)
+    val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val pdf = GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pdf
+            if (pdf != null) scope.launch(Dispatchers.Main) {
+                try {
+                    val file = library.importUri(pdf.uri, PdfLibrary.timestampName("Escaneo"))
+                    library.refresh()
+                    context.toast("Escaneo guardado (${pdf.pageCount} página(s))")
+                    openViewer(file.name)
+                } catch (e: Exception) {
+                    context.toast("No se pudo guardar el escaneo: ${e.message}")
+                }
+            }
+        }
+    }
+    val startScan: () -> Unit = {
+        val activity = context.findActivity()
+        if (activity != null) {
+            val options = GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(true)
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                .build()
+            GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
+                .addOnSuccessListener { scanLauncher.launch(IntentSenderRequest.Builder(it).build()) }
+                .addOnFailureListener {
+                    context.toast("El escáner de Google no está disponible: ${it.message}. Usa la pestaña Cámara.")
+                }
+        }
     }
 
     Scaffold(
@@ -80,8 +137,12 @@ fun VicScannerApp() {
         bottomBar = { if (showBars) BottomBar(nav, route) },
         floatingActionButton = {
             if (route == "home") {
-                FloatingActionButton(onClick = { navigateTab(nav, "camera") }) {
-                    Icon(Icons.Outlined.CameraAlt, "Escanear")
+                FloatingActionButton(
+                    onClick = { navigateTab(nav, "camera") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(Icons.Outlined.CameraAlt, "Abrir cámara")
                 }
             }
         },
@@ -89,35 +150,64 @@ fun VicScannerApp() {
         NavHost(nav, startDestination = "home") {
             composable("home") {
                 HomeScreen(
-                    docs = docs,
+                    library = library,
                     padding = padding,
-                    onOpen = { nav.navigate("viewer/${it.id}") },
-                    onRename = { doc, newName ->
-                        val i = docs.indexOfFirst { it.id == doc.id }
-                        if (i >= 0) docs[i] = doc.copy(name = newName)
-                    },
-                    onDelete = { doc -> docs.removeAll { it.id == doc.id } },
-                    onTakePhoto = { navigateTab(nav, "camera") },
-                    onSoon = soon,
+                    onOpen = openViewer,
+                    onCamera = { navigateTab(nav, "camera") },
+                    onScan = startScan,
+                    onImages = { nav.navigate("tool/${Tool.IMAGES.id}") },
                 )
             }
-            composable("camera") { CameraScreen(padding, soon) }
-            composable("tools") {
-                ToolsScreen(padding) { title ->
-                    if (title == "Visualizar PDF") navigateTab(nav, "home") else soon(title)
-                }
+            composable("camera") {
+                CameraScreen(padding, library, prefs.quality, onCreated = openViewer)
             }
-            composable("settings") { SettingsScreen(padding) }
-            composable(
-                "viewer/{id}",
-                arguments = listOf(navArgument("id") { type = NavType.IntType }),
-            ) { entry ->
-                val id = entry.arguments?.getInt("id")
-                val doc = docs.firstOrNull { it.id == id }
+            composable("tools") {
+                ToolsScreen(padding) { tool -> nav.navigate("tool/${tool.id}") }
+            }
+            composable("settings") { SettingsScreen(padding, prefs, library) }
+            composable("viewer/{name}") { entry ->
+                val name = entry.arguments?.getString("name")
+                val doc = library.docs.firstOrNull { it.name == name }
                 if (doc == null) {
                     LaunchedEffect(Unit) { nav.popBackStack() }
                 } else {
-                    ViewerScreen(doc, onBack = { nav.popBackStack() }, onShare = { share(doc) }, onSoon = soon)
+                    ViewerScreen(
+                        doc = doc,
+                        library = library,
+                        onBack = { nav.popBackStack() },
+                        onSign = { nav.navigate("tool/${Tool.SIGN.id}?doc=${Uri.encode(doc.name)}") },
+                    )
+                }
+            }
+            composable(
+                "tool/{id}?doc={doc}",
+                arguments = listOf(
+                    navArgument("doc") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val tool = Tool.byId(entry.arguments?.getString("id"))
+                if (tool == null) {
+                    LaunchedEffect(Unit) { nav.popBackStack() }
+                } else {
+                    ToolScreen(
+                        tool = tool,
+                        preselected = entry.arguments?.getString("doc"),
+                        library = library,
+                        quality = prefs.quality,
+                        onBack = { nav.popBackStack() },
+                        onOpen = { name ->
+                            nav.popBackStack()
+                            openViewer(name)
+                        },
+                        onHome = {
+                            nav.popBackStack()
+                            navigateTab(nav, "home")
+                        },
+                    )
                 }
             }
         }
@@ -131,7 +221,7 @@ private fun BottomBar(nav: NavHostController, current: String?) {
             NavigationBarItem(
                 selected = current == tab.route,
                 onClick = { navigateTab(nav, tab.route) },
-                icon = { Icon(tab.icon, tab.label) },
+                icon = { Icon(tab.icon, null) },
                 label = { Text(tab.label, maxLines = 1) },
             )
         }

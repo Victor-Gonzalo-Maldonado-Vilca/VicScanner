@@ -1,0 +1,367 @@
+package com.unsa.vicscanner
+
+import android.Manifest
+import android.content.Context
+import android.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.unsa.vicscanner.data.PdfOps
+import com.unsa.vicscanner.data.PdfRender
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Maneja la app como lo haría una persona y comprueba el resultado de cada acción. */
+@RunWith(AndroidJUnit4::class)
+class AppUiTest {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var docs: File
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before
+    fun setUp() {
+        PdfOps.init(context)
+        context.getSharedPreferences("ajustes", Context.MODE_PRIVATE).edit().clear().commit()
+        File(context.cacheDir, "captures").deleteRecursively()
+        docs = File(context.filesDir, "docs").apply { deleteRecursively(); mkdirs() }
+        TestPdfs.make(File(docs, "Informe.pdf"), 3, "INFORME")
+        TestPdfs.make(File(docs, "Notas.pdf"), 2, "NOTAS")
+        PdfOps.imagesToPdf(2, File(docs, "Fotos.pdf"), 0.97f) { i -> TestPdfs.photo(1200, 1700, i) }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Informe.pdf")
+    }
+
+    @After
+    fun tearDown() {
+        scenario.close()
+        docs.deleteRecursively()
+    }
+
+    private fun exists(text: String, substring: Boolean = false) =
+        rule.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
+    private fun waitText(text: String, timeout: Long = 20_000, substring: Boolean = false) =
+        rule.waitUntil(timeout) { exists(text, substring) }
+    private fun file(name: String) = File(docs, name)
+    private fun pages(name: String) = PdfOps.pageCount(file(name))
+    private fun text(name: String): String = PDDocument.load(file(name)).use { PDFTextStripper().getText(it) }
+    private fun rotations(name: String): List<Int> =
+        PDDocument.load(file(name)).use { d -> (0 until d.numberOfPages).map { d.getPage(it).rotation } }
+
+    private fun openTool(title: String) {
+        rule.onNodeWithText("Funciones").performClick()
+        waitText("Herramientas PDF")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
+        rule.onNodeWithText(title).performClick()
+        rule.onNodeWithTag("aplicar").assertIsDisplayed()
+    }
+
+    private fun apply() = rule.onNodeWithTag("aplicar").performClick()
+
+    /* ---------- Inicio ---------- */
+
+    @Test
+    fun inicio_muestra_archivos_reales_y_busca() {
+        rule.onNodeWithText("Informe.pdf").assertIsDisplayed()
+        rule.onNodeWithText("Notas.pdf").assertIsDisplayed()
+        assertTrue("debe mostrar el número real de páginas", exists("· 3 pág.", substring = true))
+        rule.onNodeWithTag("buscar").performTextInput("nota")
+        rule.waitUntil(5_000) { !exists("Informe.pdf") }
+        rule.onNodeWithText("Notas.pdf").assertIsDisplayed()
+        rule.onNodeWithTag("buscar").performTextReplacement("zzz")
+        waitText("No hay archivos que coincidan.")
+    }
+
+    @Test
+    fun renombrar_desde_los_tres_puntos() {
+        rule.onNodeWithContentDescription("Opciones de Notas.pdf").performClick()
+        rule.onNodeWithText("Renombrar").performClick()
+        rule.onNodeWithTag("campo_renombrar").performTextReplacement("Apuntes de clase")
+        rule.onNodeWithText("Guardar").performClick()
+        waitText("Apuntes de clase.pdf")
+        assertTrue(file("Apuntes de clase.pdf").exists())
+        assertFalse(file("Notas.pdf").exists())
+    }
+
+    @Test
+    fun renombrar_a_un_nombre_que_ya_existe_no_pisa_nada() {
+        rule.onNodeWithContentDescription("Opciones de Notas.pdf").performClick()
+        rule.onNodeWithText("Renombrar").performClick()
+        rule.onNodeWithTag("campo_renombrar").performTextReplacement("Informe")
+        rule.onNodeWithText("Guardar").performClick()
+        rule.waitForIdle()
+        Thread.sleep(800)
+        assertTrue(file("Notas.pdf").exists())
+        assertEquals(3, pages("Informe.pdf"))
+        assertEquals(2, pages("Notas.pdf"))
+    }
+
+    @Test
+    fun eliminar_desde_los_tres_puntos() {
+        rule.onNodeWithContentDescription("Opciones de Notas.pdf").performClick()
+        rule.onNodeWithText("Eliminar").performClick()
+        waitText("Eliminar archivo")
+        rule.onNode(hasText("Eliminar") and hasAnyAncestor(isDialog())).performClick()
+        rule.waitUntil(5_000) { !exists("Notas.pdf") }
+        assertFalse(file("Notas.pdf").exists())
+        assertTrue(file("Informe.pdf").exists())
+    }
+
+    /* ---------- Visor ---------- */
+
+    @Test
+    fun visualizar_muestra_las_paginas() {
+        rule.onNodeWithText("Informe.pdf").performClick()
+        waitText("1 de 3")
+        rule.onNodeWithText("Compartir PDF").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cambiar vista").performClick()
+        waitText("1 de 3")
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Archivos Recientes")
+    }
+
+    @Test
+    fun editar_eliminar_y_rotar_paginas() {
+        rule.onNodeWithText("Informe.pdf").performClick()
+        waitText("1 de 3")
+        rule.onNodeWithText("Editar").performClick()
+        rule.onNodeWithTag("pagina_2").performClick()
+        waitText("1 página(s) seleccionada(s)")
+        rule.onNodeWithText("Eliminar", substring = true).performClick()
+        waitText("1 de 2")
+        assertEquals(2, pages("Informe.pdf"))
+        assertFalse(text("Informe.pdf").contains("INFORME pagina 2"))
+
+        rule.onNodeWithTag("pagina_1").performClick()
+        waitText("1 página(s) seleccionada(s)")
+        rule.onNodeWithText("Rotar", substring = true).performClick()
+        rule.waitUntil(15_000) { runCatching { rotations("Informe.pdf") }.getOrNull() == listOf(90, 0) }
+        rule.onNodeWithText("Listo").performClick()
+        rule.onNodeWithText("Compartir PDF").assertIsDisplayed()
+    }
+
+    @Test
+    fun anotar_agrega_la_nota_al_pdf() {
+        rule.onNodeWithText("Notas.pdf").performClick()
+        waitText("1 de 2")
+        rule.onNodeWithText("Anotar").performClick()
+        rule.onNodeWithTag("campo_nota").performTextInput("Revisar antes del lunes")
+        rule.onNodeWithTag("campo_pagina_nota").performTextReplacement("2")
+        rule.onNodeWithText("Añadir nota").performClick()
+        rule.waitUntil(15_000) { runCatching { text("Notas.pdf") }.getOrDefault("").contains("Revisar antes del lunes") }
+        assertEquals(2, pages("Notas.pdf"))
+        assertTrue(text("Notas.pdf").contains("NOTAS pagina 2"))
+    }
+
+    @Test
+    fun anotar_no_acepta_pagina_inexistente() {
+        rule.onNodeWithText("Notas.pdf").performClick()
+        waitText("1 de 2")
+        rule.onNodeWithText("Anotar").performClick()
+        rule.onNodeWithTag("campo_nota").performTextInput("Hola")
+        rule.onNodeWithTag("campo_pagina_nota").performTextReplacement("9")
+        rule.onNodeWithText("Añadir nota").assertIsNotEnabled()
+    }
+
+    /* ---------- Funciones PDF ---------- */
+
+    @Test
+    fun unir_dos_pdf_en_el_orden_elegido() {
+        openTool("Unir PDF")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+        rule.onNodeWithText("Notas.pdf").performClick()
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled() // con uno solo no se puede unir
+        rule.onNodeWithText("Informe.pdf").performClick()
+        apply()
+        waitText("Notas_unido.pdf")
+        waitText("1 de 5")
+        assertEquals(5, pages("Notas_unido.pdf"))
+        val t = text("Notas_unido.pdf")
+        assertTrue(t.indexOf("NOTAS pagina 1") in 0 until t.indexOf("INFORME pagina 1"))
+        assertEquals("los originales no cambian", 3, pages("Informe.pdf"))
+    }
+
+    @Test
+    fun dividir_por_rangos() {
+        openTool("Dividir PDF")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        // Un rango imposible no debe crear nada
+        rule.onNodeWithTag("campo_rangos").performTextInput("1-9")
+        apply()
+        rule.waitForIdle()
+        Thread.sleep(800)
+        assertFalse(file("Informe_parte1.pdf").exists())
+        // Rangos correctos
+        rule.onNodeWithTag("campo_rangos").performTextReplacement("1-2, 3")
+        apply()
+        waitText("Informe_parte1.pdf")
+        waitText("Informe_parte2.pdf")
+        assertEquals(2, pages("Informe_parte1.pdf"))
+        assertEquals(1, pages("Informe_parte2.pdf"))
+        assertTrue(text("Informe_parte2.pdf").contains("INFORME pagina 3"))
+    }
+
+    @Test
+    fun dividir_sin_rangos_crea_un_pdf_por_pagina() {
+        openTool("Dividir PDF")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        apply()
+        waitText("Informe_parte3.pdf")
+        assertEquals(listOf(1, 1, 1), (1..3).map { pages("Informe_parte$it.pdf") })
+    }
+
+    @Test
+    fun rotar_todas_las_paginas() {
+        openTool("Rotar páginas")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        rule.onNodeWithText("180°").performClick()
+        apply()
+        waitText("Informe_rotado.pdf")
+        assertEquals(listOf(180, 180, 180), rotations("Informe_rotado.pdf"))
+        assertEquals(listOf(0, 0, 0), rotations("Informe.pdf"))
+    }
+
+    @Test
+    fun comprimir_reduce_un_pdf_de_fotos() {
+        openTool("Comprimir")
+        rule.onNodeWithText("Fotos.pdf").performClick()
+        rule.onNodeWithText("Máxima compresión").performClick()
+        apply()
+        waitText("Fotos_comprimido.pdf", 60_000)
+        val before = file("Fotos.pdf").length()
+        val after = file("Fotos_comprimido.pdf").length()
+        assertTrue("debe pesar menos: $before -> $after", after < before / 2)
+        assertEquals(2, pages("Fotos_comprimido.pdf"))
+    }
+
+    @Test
+    fun comprimir_no_guarda_si_no_reduce() {
+        openTool("Comprimir")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        apply()
+        Thread.sleep(1500)
+        rule.waitUntil(30_000) { !exists("Procesando", substring = true) }
+        Thread.sleep(500)
+        assertFalse("un PDF de texto no mejora al convertirlo en imágenes", file("Informe_comprimido.pdf").exists())
+    }
+
+    @Test
+    fun proteger_y_abrir_con_contrasena() {
+        openTool("Proteger PDF")
+        rule.onNodeWithText("Notas.pdf").performClick()
+        rule.onNodeWithTag("campo_clave").performTextInput("abc")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled() // muy corta
+        rule.onNodeWithTag("campo_clave").performTextReplacement("abcd1234")
+        apply()
+        waitText("Este PDF está protegido")
+        assertEquals(-1, PdfRender.pageCount(file("Notas_protegido.pdf")))
+        rule.onNodeWithTag("campo_abrir_clave").performTextInput("equivocada")
+        rule.onNodeWithText("Abrir").performClick()
+        waitText("Contraseña incorrecta")
+        rule.onNodeWithTag("campo_abrir_clave").performTextReplacement("abcd1234")
+        rule.onNodeWithText("Abrir").performClick()
+        waitText("1 de 2")
+        rule.onNodeWithText("Editar").assertIsNotEnabled()
+    }
+
+    @Test
+    fun firmar_desde_el_visor() {
+        rule.onNodeWithText("Informe.pdf").performClick()
+        waitText("1 de 3")
+        rule.onNodeWithText("Firmar").performClick()
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled() // falta dibujar la firma
+        rule.onNodeWithTag("firma").performTouchInput {
+            down(Offset(60f, height * 0.7f))
+            moveTo(Offset(width * 0.3f, height * 0.25f))
+            moveTo(Offset(width * 0.5f, height * 0.75f))
+            moveTo(Offset(width * 0.7f, height * 0.3f))
+            moveTo(Offset(width - 60f, height * 0.6f))
+            up()
+        }
+        rule.onNodeWithTag("campo_pagina").performTextReplacement("3")
+        apply()
+        waitText("Informe_firmado.pdf")
+        assertEquals(3, pages("Informe_firmado.pdf"))
+        fun ink(name: String, page: Int): Int {
+            val bmp = PdfRender.renderPage(file(name), page, 595)
+            var dark = 0
+            for (x in 330 until 570 step 2) for (y in 690 until 815 step 2) {
+                if (Color.red(bmp.getPixel(x, y)) < 128) dark++
+            }
+            return dark
+        }
+        assertEquals("la página 1 no se firma", 0, ink("Informe_firmado.pdf", 0))
+        assertTrue("la firma debe verse en la página 3", ink("Informe_firmado.pdf", 2) > 20)
+        assertEquals("el original queda intacto", 0, ink("Informe.pdf", 2))
+    }
+
+    @Test
+    fun visualizar_desde_funciones() {
+        openTool("Visualizar PDF")
+        rule.onNodeWithText("Notas.pdf").performClick()
+        apply()
+        waitText("1 de 2")
+    }
+
+    /* ---------- Cámara ---------- */
+
+    @Test
+    fun camara_toma_fotos_y_crea_el_pdf() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
+        rule.onNodeWithText("Cámara").performClick()
+        waitText("Apunta al documento y toma la foto")
+        Thread.sleep(2500) // la cámara tarda en abrirse
+        rule.onNodeWithTag("obturador").performClick()
+        waitText("1 página(s) capturada(s)", 30_000)
+        rule.onNodeWithTag("obturador").performClick()
+        waitText("2 página(s) capturada(s)", 30_000)
+        rule.onNodeWithText("Crear PDF (2)").performClick()
+        waitText("1 de 2", 60_000)
+        val created = docs.listFiles()!!.single { it.name.startsWith("Escaneo_") }
+        assertEquals(2, PdfOps.pageCount(created))
+        assertTrue("el PDF debe contener las fotos", created.length() > 20_000)
+    }
+
+    /* ---------- Ajustes ---------- */
+
+    @Test
+    fun ajustes_guarda_tema_y_calidad() {
+        rule.onNodeWithText("Ajustes").performClick()
+        waitText("Tema")
+        rule.onNodeWithText("Oscuro").performClick()
+        rule.onNodeWithText("Baja (archivos más ligeros)").performClick()
+        rule.waitForIdle()
+        val sp = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+        assertEquals("DARK", sp.getString("theme", null))
+        assertEquals("LOW", sp.getString("quality", null))
+        waitText("3 documento(s)", 5_000, substring = true)
+    }
+}
