@@ -147,20 +147,32 @@ fun CameraScreen(
                 }) { Text("Usar fotos de la galería", color = Color.White) }
             }
         } else {
-            val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+            val previewView = remember { PreviewView(context).apply {
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                    // Se dibuja como el resto de la pantalla: así desaparece con ella al cambiar de pestaña
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                }
+            }
             DisposableEffect(lifecycleOwner) {
                 val future = ProcessCameraProvider.getInstance(context)
+                val preview = Preview.Builder().build()
+                var left = false
                 future.addListener({
+                    // Si ya se salió antes de que la cámara estuviera lista, no hay que encenderla
+                    if (left) return@addListener
                     try {
                         val provider = future.get()
-                        val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                        preview.surfaceProvider = previewView.surfaceProvider
                         provider.unbindAll()
                         provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
                     } catch (e: Exception) {
                         context.toast(failure("No se pudo abrir la cámara", e))
                     }
                 }, ContextCompat.getMainExecutor(context))
-                onDispose { runCatching { future.get().unbindAll() } }
+                onDispose {
+                    left = true
+                    if (future.isDone) runCatching { future.get().unbind(preview, imageCapture) }
+                }
             }
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         }

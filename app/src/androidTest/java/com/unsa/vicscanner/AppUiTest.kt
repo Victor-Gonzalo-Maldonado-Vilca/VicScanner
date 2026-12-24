@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -1380,6 +1382,133 @@ class AppUiTest {
         Thread.sleep(2_000)
         assertEquals(3, docs.listFiles()!!.size)
         waitText("Mis documentos")
+    }
+
+    /* ---------- Archivos ---------- */
+
+    private val phone = File(Environment.getExternalStorageDirectory(), "Download/VicPruebas")
+
+    /** Deja documentos en Descargas, da el permiso y abre la pestaña con solo esos a la vista. */
+    private fun openFiles() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE allow").use { pipe ->
+                ParcelFileDescriptor.AutoCloseInputStream(pipe).use { it.readBytes() }
+            }
+        rule.waitUntil(5_000) { Environment.isExternalStorageManager() }
+        phone.deleteRecursively()
+        phone.mkdirs()
+        TestPdfs.make(File(phone, "vicprueba práctica.pdf"), 3, "PRACTICA")
+        File(phone, "vicprueba tarea.docx").writeText("texto")
+        File(phone, "vicprueba roto.pdf").writeText("esto no es un PDF")
+        rule.onNodeWithText("Archivos").performClick()
+        waitText("Todas las carpetas")
+        rule.onNodeWithTag("buscar_archivos").performTextInput("vicprueba")
+        waitText("3 resultados")
+    }
+
+    @Test
+    fun archivos_busca_y_filtra_los_del_telefono() {
+        try {
+            openFiles()
+            rule.onNodeWithTag("buscar_archivos").performTextReplacement("PRACTICA vicprueba") // sin tilde y en otro orden
+            waitText("1 resultado")
+            rule.onNodeWithText("vicprueba práctica.pdf").assertIsDisplayed()
+            rule.onNodeWithTag("buscar_archivos").performTextReplacement("vicprueba")
+            rule.onNodeWithText("Word").performClick()
+            waitText("1 resultado")
+            rule.onNodeWithText("vicprueba tarea.docx").assertIsDisplayed()
+            rule.onNodeWithText("Excel").performClick()
+            waitText("No hay archivos que coincidan.")
+            rule.onNodeWithText("PDF").performClick()
+            waitText("2 resultados")
+
+            // Lo elegido sigue ahí al volver de otra pestaña
+            rule.onNodeWithText("Ajustes").performClick()
+            waitText("Tema")
+            rule.onNodeWithText("Archivos").performClick()
+            waitText("2 resultados")
+        } finally {
+            phone.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun archivos_abre_y_usa_un_pdf_sin_tocar_el_original() {
+        try {
+            openFiles()
+            val original = File(phone, "vicprueba práctica.pdf")
+            val before = original.readBytes()
+            rule.onNodeWithText(original.name).performClick()
+            waitText("1 de 3")
+            assertEquals("verlo no lo importa", 3, docs.listFiles()!!.size)
+            rule.onNodeWithText("Usar en una función").performClick()
+            rule.onNodeWithText("Rotar páginas").performClick()
+            waitText("Rotar", substring = true)
+            rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("anadidos")).fetchSemanticsNodes().isNotEmpty() }
+            apply()
+            waitText("Guardar en la app", 60_000)
+            keep()
+            assertEquals(4, docs.listFiles()!!.size)
+            assertTrue("el original no cambia", before.contentEquals(original.readBytes()))
+            rule.onNodeWithText("Abrir PDF").performClick()
+            waitText("Editar") // el nuevo sí se puede editar
+            rule.onNodeWithContentDescription("Atrás").performClick()
+            waitText("Usar en una función")
+            rule.onNodeWithContentDescription("Atrás").performClick()
+            waitText("3 resultados")
+            rule.onNodeWithContentDescription("Opciones de ${original.name}").performClick()
+            rule.onNodeWithText("Guardar en VicScanner").performClick()
+            rule.waitUntil(10_000) { file(original.name).exists() }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("vicprueba roto.pdf").performClick()
+            Thread.sleep(1_500)
+            waitText("3 resultados") // un PDF dañado avisa y vuelve a la lista
+        } finally {
+            phone.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun archivos_renombra_y_elimina_del_telefono() {
+        try {
+            openFiles()
+            rule.onNodeWithContentDescription("Opciones de vicprueba tarea.docx").performClick()
+            rule.onNodeWithText("Renombrar").performClick()
+            rule.onNodeWithTag("campo_renombrar").performTextReplacement("vicprueba final")
+            rule.onNodeWithText("Guardar").performClick()
+            waitText("vicprueba final.docx")
+            assertTrue(File(phone, "vicprueba final.docx").exists())
+            assertFalse(File(phone, "vicprueba tarea.docx").exists())
+
+            rule.onNodeWithContentDescription("Opciones de vicprueba final.docx").performClick()
+            rule.onNodeWithText("Eliminar").performClick()
+            waitText("Eliminar del teléfono")
+            rule.onNodeWithText("Cancelar").performClick()
+            assertTrue("cancelar no borra nada", File(phone, "vicprueba final.docx").exists())
+            rule.onNodeWithContentDescription("Opciones de vicprueba final.docx").performClick()
+            rule.onNodeWithText("Eliminar").performClick()
+            rule.onNode(hasText("Eliminar") and hasAnyAncestor(isDialog())).performClick()
+            waitText("2 resultados")
+            assertFalse(File(phone, "vicprueba final.docx").exists())
+        } finally {
+            phone.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun camara_desaparece_en_cuanto_se_cambia_de_pestana() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
+        rule.onNodeWithText("Cámara").performClick()
+        waitText("Apunta al documento y toma la foto")
+        Thread.sleep(2_000)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Ajustes").performClick()
+        repeat(5) { rule.mainClock.advanceTimeByFrame() } // unos 80 ms
+        assertTrue("ya se ve la otra pestaña", exists("Tema"))
+        assertFalse("la cámara sigue de fondo", exists("Apunta al documento y toma la foto"))
+        rule.mainClock.autoAdvance = true
     }
 
     /* ---------- Ajustes ---------- */

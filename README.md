@@ -15,6 +15,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 <p>
   <img src="docs/capturas/ordenar.png" width="240" alt="Ordenar las páginas arrastrándolas">
   <img src="docs/capturas/unir.png" width="240" alt="Unir PDF con el orden y el tamaño total">
+  <img src="docs/capturas/archivos.png" width="240" alt="Documentos de todo el teléfono">
 </p>
 
 ## Funciones
@@ -42,7 +43,14 @@ La cámara, el escáner y cada herramienta muestran primero el resultado: desde 
 - Rotar o eliminar páginas sueltas y añadir notas de texto desde el visor
 - Tema claro, oscuro o automático, y tres calidades para las fotos
 
+**Archivos del teléfono**
+- Pestaña Archivos: PDF, Word, Excel, PowerPoint y textos de Descargas, WhatsApp, la tarjeta SD y otras carpetas
+- Buscar por nombre, filtrar por tipo o carpeta y ordenar por fecha, nombre o tamaño
+- Ver un PDF sin importarlo y usarlo en cualquier función, siempre sobre una copia
+- Compartir, renombrar, eliminar y ver los detalles. Los que no son PDF se abren con la app que tengas instalada
+
 **Privacidad**
+- El acceso a todos los archivos es opcional y solo se pide en la pestaña Archivos. Sin él, el resto funciona igual. Google Play solo admite ese permiso en algunos tipos de app: tenlo en cuenta si quieres publicarla.
 - Los documentos se guardan solo en el teléfono y no entran en la copia de seguridad de Android. Si cambias de equipo, guarda antes una copia de los que quieras conservar.
 
 ## Requisitos
@@ -68,7 +76,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 75 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 80 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -96,6 +104,8 @@ Una actualización grande sube el primer número (1.4 → 2.0) y una pequeña, e
 app/src/main/java/com/unsa/vicscanner/
 ├── MainActivity.kt      navegación y escáner de Google
 ├── HomeScreen.kt        archivos recientes y búsqueda
+├── FilesScreen.kt       pestaña Archivos: documentos del teléfono
+├── FilesState.kt        búsqueda, filtros y cambios en esos archivos
 ├── CameraScreen.kt      cámara
 ├── CaptureState.kt      PDF de la cámara y del escáner sin guardar
 ├── PhotoReview.kt       fotos tomadas: verlas y quitar una

@@ -36,6 +36,14 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("3.0", "Todos tus documentos en un lugar", listOf(
+        "Nueva pestaña Archivos: los PDF, Word, Excel, PowerPoint y textos de todo el teléfono.",
+        "Búscalos por nombre, filtra por tipo o carpeta y ordénalos por fecha, nombre o tamaño.",
+        "Abre un PDF sin importarlo y úsalo en cualquier función: el original no cambia.",
+        "Comparte, renombra, elimina o mira los detalles de cada archivo.",
+        "El acceso a los archivos es opcional y solo se pide en esa pestaña.",
+        "La cámara ya no se queda de fondo un momento al pasar a otra pestaña.",
+    )),
     Release("2.4", "Revisa lo que escaneas", listOf(
         "La cámara y Escanear documento muestran el PDF antes de guardarlo, como las demás herramientas.",
         "Si descartas el PDF de la cámara, las fotos siguen ahí para cambiar algo y repetir.",

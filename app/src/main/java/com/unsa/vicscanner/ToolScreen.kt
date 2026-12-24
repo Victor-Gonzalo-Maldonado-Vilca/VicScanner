@@ -49,7 +49,7 @@ private val levels = listOf(
 
 /** Visualizar, Comprimir, Rotar y Proteger: eligen un PDF y tienen pocas opciones. */
 @Composable
-fun ToolScreen(tool: Tool, library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Unit, onHome: () -> Unit) {
+fun ToolScreen(tool: Tool, library: PdfLibrary, incoming: File?, onBack: () -> Unit, onOpen: (String) -> Unit, onHome: () -> Unit) {
     val context = LocalContext.current
     val state = viewModel { ToolState(library, tool) }
     state.result?.let { draft ->
@@ -124,6 +124,7 @@ fun ToolScreen(tool: Tool, library: PdfLibrary, onBack: () -> Unit, onOpen: (Str
         state = state,
         library = library,
         onBack = onBack,
+        incoming = incoming,
     ) {
         if (tool != Tool.VIEW) {
             PanelFields {

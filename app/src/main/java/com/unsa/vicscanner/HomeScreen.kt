@@ -300,15 +300,15 @@ private fun DocRow(
 }
 
 @Composable
-private fun MenuItem(
+fun MenuItem(
     label: String,
-    icon: ImageVector,
+    icon: ImageVector?,
     color: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
         text = { Text(label, color = color) },
-        leadingIcon = { Icon(icon, null, tint = color) },
+        leadingIcon = { if (icon != null) Icon(icon, null, tint = color) },
         onClick = onClick,
     )
 }

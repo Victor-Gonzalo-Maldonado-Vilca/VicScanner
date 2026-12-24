@@ -17,6 +17,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.unsa.vicscanner.data.DeviceDocs
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
@@ -352,5 +353,32 @@ class PdfOpsTest {
         assertEquals(listOf("Mi_ informe_final.pdf"), lib.docs.map { it.name })
         lib.dir.listFiles()?.forEach { it.delete() }
         Unit
+    }
+
+    @Test
+    fun documentos_del_telefono_se_encuentran_y_se_renombran() {
+        val root = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "telefono").apply { deleteRecursively() }
+        fun put(path: String) = File(root, path).apply { parentFile!!.mkdirs(); writeText("x") }
+        put("suelto.PDF")
+        val doc = put("Download/Tarea.docx")
+        put("Download/Otra.docx")
+        put("Android/media/com.whatsapp/WhatsApp/Media/Notas.xlsx")
+        put("Download/foto.jpg")
+        put("Download/.trashed-1-viejo.pdf")
+        put(".papelera/oculto.pdf")
+        put("Android/data/otra.app/privado.pdf")
+        try {
+            val found = DeviceDocs.findIn(root, sdCard = false)
+            assertEquals(
+                mapOf("suelto.PDF" to "Almacenamiento interno", "Tarea.docx" to "Descargas", "Otra.docx" to "Descargas", "Notas.xlsx" to "WhatsApp"),
+                found.associate { it.name to it.folder },
+            )
+            val item = found.first { it.file == doc }
+            val taken = runCatching { DeviceDocs.rename(item, "Otra") }
+            assertTrue("no pisa otro archivo", taken.isFailure && doc.exists())
+            assertEquals("Final_1.docx", DeviceDocs.rename(item, " Final/1 ")!!.name)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }

@@ -80,6 +80,7 @@ import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
 import com.unsa.vicscanner.ui.theme.Blue
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -88,6 +89,7 @@ import kotlinx.coroutines.withContext
 fun SignScreen(
     preselected: String?,
     library: PdfLibrary,
+    incoming: File?,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
     onHome: () -> Unit,
@@ -117,6 +119,7 @@ fun SignScreen(
             state = state,
             library = library,
             onBack = onBack,
+            incoming = incoming,
         ) {
             PrimaryButton(
                 text = "Continuar",

@@ -141,7 +141,7 @@ fun AppDialog(
     onDismiss: () -> Unit,
     enabled: Boolean = true,
     danger: Boolean = false,
-    dismiss: String = "Cancelar",
+    dismiss: String? = "Cancelar",
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -157,7 +157,7 @@ fun AppDialog(
                 colors = ButtonDefaults.textButtonColors(contentColor = if (danger) colors.error else colors.primary),
             ) { Text(confirm) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
+        dismissButton = dismiss?.let { { TextButton(onClick = onDismiss) { Text(it) } } },
     )
 }
 
@@ -253,12 +253,14 @@ fun Context.sharePdfs(files: List<File>) {
 }
 
 /** Abre el menú del sistema para compartir el archivo PDF. */
-fun Context.sharePdf(file: File) {
+fun Context.sharePdf(file: File) = shareFile(file, "application/pdf", "Compartir PDF")
+
+fun Context.shareFile(file: File, mime: String, title: String = "Compartir archivo") {
     val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
     val send = Intent(Intent.ACTION_SEND).apply {
-        type = "application/pdf"
+        type = mime
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    startActivity(Intent.createChooser(send, "Compartir PDF"))
+    startActivity(Intent.createChooser(send, title))
 }

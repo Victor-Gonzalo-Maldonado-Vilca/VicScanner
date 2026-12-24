@@ -21,10 +21,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
+import java.io.File
 
 /** "Dividir PDF": elegir un documento y separarlo por rangos o página por página. */
 @Composable
-fun SplitScreen(library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Unit, onHome: () -> Unit) {
+fun SplitScreen(library: PdfLibrary, incoming: File?, onBack: () -> Unit, onOpen: (String) -> Unit, onHome: () -> Unit) {
     val context = LocalContext.current
     val state = viewModel { SplitState(library) }
     val working = state.working
@@ -60,6 +61,7 @@ fun SplitScreen(library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Uni
         state = state,
         library = library,
         onBack = onBack,
+        incoming = incoming,
     ) {
         PanelFields {
             OutlinedTextField(

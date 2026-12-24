@@ -1,5 +1,6 @@
 package com.unsa.vicscanner
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,7 @@ import kotlinx.coroutines.withContext
 fun MergeScreen(
     library: PdfLibrary,
     quality: ScanQuality,
+    incoming: File?,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
     onHome: () -> Unit,
@@ -106,7 +108,7 @@ fun MergeScreen(
         }
     }
 
-    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    fun importAll(uris: List<Uri>, name: String? = null) {
         scope.launch(Dispatchers.Main) {
             state.working = true
             for (uri in uris) {
@@ -114,7 +116,7 @@ fun MergeScreen(
                     val doc = if (context.contentResolver.getType(uri)?.startsWith("image/") == true) {
                         Images.toPdfPage(context, uri, quality)
                     } else {
-                        val file = library.importUri(uri, folder = Images.mergeDir(context, "importados"))
+                        val file = library.importUri(uri, name, Images.mergeDir(context, "importados"))
                         val pages = withContext(Dispatchers.IO) { PdfRender.pageCount(file) }
                         PdfDoc(file, file.lastModified(), file.length(), pages)
                     }
@@ -125,6 +127,13 @@ fun MergeScreen(
                 }
             }
             state.working = false
+        }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importAll(it) }
+    LaunchedEffect(incoming) {
+        if (incoming != null && !state.received) {
+            state.received = true
+            importAll(listOf(Uri.fromFile(incoming)), incoming.name)
         }
     }
 

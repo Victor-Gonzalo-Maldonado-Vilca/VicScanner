@@ -23,6 +23,9 @@ abstract class PickState(library: PdfLibrary) : ViewModel() {
 
     var working by mutableStateOf(false)
 
+    /** Ya se tomó el PDF con el que se abrió la herramienta desde "Archivos". */
+    var received = false
+
     /** Por qué no se pudo usar el último archivo importado. */
     var notice by mutableStateOf<String?>(null)
     

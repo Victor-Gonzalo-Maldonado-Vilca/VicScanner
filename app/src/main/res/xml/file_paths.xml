@@ -3,4 +3,6 @@
     <files-path name="docs" path="docs/" />
     <files-path name="escaneo" path="escaneo/" />
     <cache-path name="cache" path="." />
+    <!-- Compartir y abrir los documentos del teléfono y de la tarjeta SD -->
+    <root-path name="telefono" path="storage/" />
 </paths>

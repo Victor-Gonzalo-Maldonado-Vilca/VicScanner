@@ -1,5 +1,7 @@
 package com.unsa.vicscanner
 
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +61,7 @@ fun PickScreen(
     state: PickState,
     library: PdfLibrary,
     onBack: () -> Unit,
+    incoming: File? = null,
     panel: @Composable ColumnScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -70,30 +73,12 @@ fun PickScreen(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) state.work(context) {
-            state.notice = null
-            try {
-                val folder = Images.mergeDir(context, "importado")
-                val copy = library.importUri(uri, folder = folder)
-                val name = PdfLibrary.displayName(context, uri) ?: copy.name
-                val pages = withContext(Dispatchers.IO) { PdfRender.pageCount(copy) }
-                val problem = state.importProblem(
-                    pages,
-                    needsPassword = pages < 0 && withContext(Dispatchers.IO) { PdfOps.needsPassword(copy) },
-                )
-                if (problem == null) {
-                    // Cada copia en su carpeta: conserva su nombre aunque en la app haya otro igual
-                    val own = File(folder, System.nanoTime().toString()).apply { mkdirs() }
-                    val file = File(own, PdfLibrary.cleanName(name).ifBlank { "Importado" } + ".pdf")
-                    check(copy.renameTo(file)) { "no se pudo copiar" }
-                    state.import(PdfDoc(file, file.lastModified(), file.length(), pages))
-                } else {
-                    copy.delete()
-                    state.notice = "\"$name\" no se puede ${state.verb}: $problem"
-                }
-            } catch (e: Exception) {
-                state.notice = failure("No se pudo importar", e)
-            }
+        if (uri != null) state.work(context) { state.importFrom(context, uri) }
+    }
+    LaunchedEffect(incoming) {
+        if (incoming != null && !state.received) {
+            state.received = true
+            state.work(context) { state.importFrom(context, Uri.fromFile(incoming), incoming.name) }
         }
     }
 
@@ -192,4 +177,31 @@ fun ColumnScope.PanelFields(content: @Composable ColumnScope.() -> Unit) {
         Modifier.weight(1f, fill = false).heightIn(max = max).verticalScroll(rememberScrollState()),
         content = content,
     )
+}
+
+/** Copia el PDF para trabajar con él y lo deja elegido, o explica por qué no sirve. */
+private suspend fun PickState.importFrom(context: Context, uri: Uri, knownName: String? = null) {
+    notice = null
+    try {
+        val folder = Images.mergeDir(context, "importado")
+        val copy = library.importUri(uri, knownName, folder)
+        val name = knownName ?: PdfLibrary.displayName(context, uri) ?: copy.name
+        val pages = withContext(Dispatchers.IO) { PdfRender.pageCount(copy) }
+        val problem = importProblem(
+            pages,
+            needsPassword = pages < 0 && withContext(Dispatchers.IO) { PdfOps.needsPassword(copy) },
+        )
+        if (problem == null) {
+            // Cada copia en su carpeta: conserva su nombre aunque en la app haya otro igual
+            val own = File(folder, System.nanoTime().toString()).apply { mkdirs() }
+            val file = File(own, PdfLibrary.cleanName(name).ifBlank { "Importado" } + ".pdf")
+            check(copy.renameTo(file)) { "no se pudo copiar" }
+            import(PdfDoc(file, file.lastModified(), file.length(), pages))
+        } else {
+            copy.delete()
+            notice = "\"$name\" no se puede $verb: $problem"
+        }
+    } catch (e: Exception) {
+        notice = failure("No se pudo importar", e)
+    }
 }

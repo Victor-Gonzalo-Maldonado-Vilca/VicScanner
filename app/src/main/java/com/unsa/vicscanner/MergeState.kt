@@ -19,6 +19,9 @@ class MergeState(library: PdfLibrary) : ViewModel() {
 
     var working by mutableStateOf(false)
 
+    /** Ya se tomó el PDF con el que se abrió la herramienta desde "Archivos". */
+    var received = false
+
     /** Nombre escrito a mano; null = el sugerido. */
     var customName by mutableStateOf<String?>(null)
     var optimize by mutableStateOf(false)

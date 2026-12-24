@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Draw
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -66,9 +68,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Lo que se puede hacer con un PDF del teléfono: aquí no se edita, para no tocar el original. */
+class OutsideActions(val onTool: (Tool) -> Unit, val onSave: () -> Unit)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: () -> Unit) {
+fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: () -> Unit, outside: OutsideActions? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
@@ -79,6 +84,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     var annotating by remember { mutableStateOf(false) }
     val download = rememberDownload(scope)
     var downloading by remember { mutableStateOf(false) }
+    var choosingTool by remember { mutableStateOf(false) }
     var deletingPages by remember { mutableStateOf(false) }
 
     var fullPage by remember(doc.name) { mutableStateOf<Int?>(null) }
@@ -185,6 +191,20 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                             onClick = { editing = false; selected = emptySet() },
                         )
                     }
+                } else if (outside != null) {
+                    SecondaryButton("Usar en una función", Icons.Outlined.Build, { choosingTool = true }, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SecondaryButton("Guardar", Icons.Outlined.SaveAlt, outside.onSave, Modifier.weight(1f))
+                        PrimaryButton("Compartir", { context.sharePdf(doc.file) }, Modifier.weight(1f), Icons.Outlined.Share)
+                    }
+                    Text(
+                        "Guardar pone una copia en Mis documentos para editarla",
+                        fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
                     val free = !doc.locked
                     if (!free) {
@@ -287,6 +307,10 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                 }
             }
         }
+    }
+
+    if (choosingTool && outside != null) {
+        FileToolsSheet(onPick = { choosingTool = false; outside.onTool(it) }, onDismiss = { choosingTool = false })
     }
 
     if (deletingPages) {
