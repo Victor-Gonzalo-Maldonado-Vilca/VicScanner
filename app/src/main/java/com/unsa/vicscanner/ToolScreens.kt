@@ -3,7 +3,6 @@ package com.unsa.vicscanner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -152,6 +150,7 @@ fun ToolScreen(
     var place by remember { mutableStateOf(Place.BOTTOM_RIGHT) }
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     val images = remember { mutableStateListOf<File>() }
+    var showAll by remember { mutableStateOf(false) }
     var outName by remember { mutableStateOf("") }
 
     fun select(name: String) {
@@ -180,9 +179,11 @@ fun ToolScreen(
         scope.launch(Dispatchers.Main) { images.addAll(Images.copyToCache(context, uris)) }
     }
 
+    val usable: (PdfDoc) -> Boolean = { !it.locked || tool == Tool.VIEW }
     val docsByName = library.docs.associateBy { it.name }
     val chosen = selected.mapNotNull { docsByName[it] }
     val first = chosen.firstOrNull()
+    val quick = quickDocs(library.docs, selected, usable)
     val pageNum = pageText.toIntOrNull()
     val ready = !working && when (tool) {
         Tool.MERGE -> chosen.size >= 2
@@ -315,10 +316,16 @@ fun ToolScreen(
                 }
             } else {
                 item {
-                    Text(
-                        if (multi) "Elige los PDF en el orden en que se unirán" else "Elige el PDF",
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (multi) "Elige los PDF en el orden en que se unirán" else "Elige el PDF",
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (library.docs.size > quick.size) {
+                            TextButton(onClick = { showAll = true }) { Text("Ver todos (${library.docs.size})") }
+                        }
+                    }
                 }
                 if (library.docs.isEmpty()) {
                     item {
@@ -328,13 +335,12 @@ fun ToolScreen(
                         )
                     }
                 }
-                items(library.docs, key = { it.name }) { doc ->
-                    val usable = !doc.locked || tool == Tool.VIEW
+                items(quick, key = { it.name }) { doc ->
                     PickRow(
                         doc = doc,
                         order = selected.indexOf(doc.name) + 1,
                         showOrder = multi,
-                        enabled = usable,
+                        enabled = usable(doc),
                         onClick = { select(doc.name) },
                     )
                 }
@@ -429,38 +435,18 @@ fun ToolScreen(
             }
         }
     }
-}
 
-@Composable
-private fun PickRow(doc: PdfDoc, order: Int, showOrder: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val isSelected = order > 0
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick),
-    ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PdfThumb(doc.file, 0, 120, Modifier.size(width = 36.dp, height = 46.dp), locked = doc.locked, corner = 4.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(doc.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    when {
-                        doc.locked && !enabled -> "Protegido: no se puede usar aquí"
-                        doc.locked -> "Protegido con contraseña"
-                        else -> "${doc.pages} pág. · ${doc.size}"
-                    },
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (isSelected) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(if (showOrder) "$order" else "✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
+    if (showAll) {
+        AllDocsSheet(
+            docs = library.docs,
+            selected = selected,
+            multi = multi,
+            usable = usable,
+            onPick = { name ->
+                select(name)
+                if (!multi) showAll = false
+            },
+            onDismiss = { showAll = false },
+        )
     }
 }

@@ -43,10 +43,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,85 +59,98 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.unsa.vicscanner.data.CameraPhotos
 import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.ScanQuality
 import com.unsa.vicscanner.ui.theme.Sky
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Cámara: cada foto es una página; "Crear PDF" las junta en un documento. */
 @Composable
-fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuality, onCreated: (String) -> Unit) {
+fun CameraScreen(
+    padding: PaddingValues,
+    library: PdfLibrary,
+    photos: CameraPhotos,
+    appScope: CoroutineScope,
+    quality: ScanQuality,
+    onCreated: (String) -> Unit,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) askPermission.launch(Manifest.permission.CAMERA) }
 
-    val captures = remember { mutableStateListOf<File>() }
+    val captures = photos.files
+    LaunchedEffect(Unit) { photos.sync() }
     var flash by remember { mutableStateOf(false) }
     var reviewing by remember { mutableStateOf<Int?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    val busy = photos.busy
     val imageCapture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
     LaunchedEffect(flash) {
         imageCapture.flashMode = if (flash) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
     }
 
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
-        scope.launch(Dispatchers.Main) { captures.addAll(Images.copyToCache(context, uris)) }
+        appScope.launch(Dispatchers.Main) {
+            try {
+                Images.copyToCache(context, uris).forEach { photos.add(it) }
+            } catch (e: Exception) {
+                context.toast("Error: ${e.message}")
+            }
+        }
     }
 
     fun takePhoto() {
         val file = Images.newCaptureFile(context)
-        busy = true
+        photos.busy = true
         imageCapture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(),
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    captures.add(file)
-                    busy = false
+                    photos.busy = false
+                    try {
+                        photos.add(file)
+                    } catch (e: Exception) {
+                        context.toast("Error: ${e.message}")
+                    }
                 }
 
                 override fun onError(e: ImageCaptureException) {
-                    busy = false
+                    photos.busy = false
                     context.toast("No se pudo tomar la foto: ${e.message}")
                 }
             },
         )
     }
 
-    fun discardAll() {
-        captures.forEach { it.delete() }
-        captures.clear()
-    }
-
     fun createPdf() {
-        scope.launch(Dispatchers.Main) {
-            busy = true
+        // En el ámbito de la app: si se cambia de pestaña mientras tanto, el PDF se termina igual
+        appScope.launch(Dispatchers.Main) {
+            photos.busy = true
             try {
-                val list = captures.toList()
+                val list = captures.filter { it.exists() }
                 val out = library.newFile(PdfLibrary.timestampName("Escaneo"))
                 withContext(Dispatchers.IO) {
                     PdfOps.imagesToPdf(list.size, out, quality.jpeg) { i -> Images.decode(list[i], quality.maxDim) }
-                    list.forEach { it.delete() }
                 }
-                captures.clear()
+                list.forEach { photos.remove(it) }
                 library.refresh()
                 context.toast("PDF creado con ${list.size} página(s)")
                 onCreated(out.name)
             } catch (e: Exception) {
                 context.toast("Error: ${e.message}")
             } finally {
-                busy = false
+                photos.busy = false
             }
         }
     }
@@ -198,7 +209,7 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     Button(
                         enabled = !busy,
-                        onClick = { if (captures.size > 1) confirmDiscard = true else discardAll() },
+                        onClick = { if (captures.size > 1) confirmDiscard = true else photos.clear() },
                         shape = ButtonShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0x99000000),
@@ -257,8 +268,7 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
                 photos = captures,
                 start = start,
                 onRemove = { photo ->
-                    captures.remove(photo)
-                    photo.delete()
+                    photos.remove(photo)
                     if (captures.isEmpty()) reviewing = null
                 },
                 onClose = { reviewing = null },
@@ -272,7 +282,7 @@ fun CameraScreen(padding: PaddingValues, library: PdfLibrary, quality: ScanQuali
             title = { Text("¿Descartar las ${captures.size} fotos?") },
             text = { Text("Para quitar solo una, tócala en la fila de miniaturas.") },
             confirmButton = {
-                TextButton(onClick = { confirmDiscard = false; discardAll() }) { Text("Descartar todas") }
+                TextButton(onClick = { confirmDiscard = false; photos.clear() }) { Text("Descartar todas") }
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } },
         )

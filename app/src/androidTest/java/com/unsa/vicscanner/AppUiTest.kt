@@ -33,6 +33,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.unsa.vicscanner.data.CameraPhotos
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
@@ -60,7 +61,7 @@ class AppUiTest {
     fun setUp() {
         PdfOps.init(context)
         context.getSharedPreferences("ajustes", Context.MODE_PRIVATE).edit().clear().commit()
-        File(context.cacheDir, "captures").deleteRecursively()
+        CameraPhotos.dir(context).deleteRecursively()
         docs = File(context.filesDir, "docs").apply { deleteRecursively(); mkdirs() }
         TestPdfs.make(File(docs, "Informe.pdf"), 3, "INFORME")
         TestPdfs.make(File(docs, "Notas.pdf"), 2, "NOTAS")
@@ -503,7 +504,7 @@ class AppUiTest {
             rule.onNodeWithTag("obturador").performClick()
             waitText("$n página(s) capturada(s)", 30_000)
         }
-        fun photos() = File(context.cacheDir, "captures").listFiles()!!.map { it.name }.sorted()
+        fun photos() = CameraPhotos.dir(context).listFiles()!!.map { it.name }.sorted()
         val before = photos()
         assertEquals(3, before.size)
 
@@ -526,6 +527,80 @@ class AppUiTest {
         rule.onNodeWithText("Quitar esta foto").performClick() // al quitar la última vuelve a la cámara
         waitText("Apunta al documento y toma la foto")
         assertEquals(0, photos().size)
+    }
+
+    @Test
+    fun camara_conserva_las_fotos_al_cambiar_de_pestana_y_al_cerrar() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
+        rule.onNodeWithText("Cámara").performClick()
+        waitText("Apunta al documento y toma la foto")
+        Thread.sleep(2500)
+        for (n in 1..2) {
+            rule.onNodeWithTag("obturador").performClick()
+            waitText("$n página(s) capturada(s)", 30_000)
+        }
+        rule.onNodeWithText("Ajustes").performClick()
+        waitText("Tema")
+        rule.onNodeWithText("Cámara").performClick()
+        waitText("2 página(s) capturada(s)")
+
+        scenario.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Informe.pdf")
+        rule.onNodeWithText("Cámara").performClick()
+        waitText("2 página(s) capturada(s)")
+        rule.onNodeWithText("Crear PDF (2)").performClick()
+        waitText("1 de 2", 60_000)
+        assertEquals("al crear el PDF ya no quedan fotos sueltas", 0, CameraPhotos.dir(context).listFiles()!!.size)
+    }
+
+    /* ---------- Lista corta de documentos ---------- */
+
+    /** Doce PDF, "Doc 12" el más reciente; los tres de siempre quedan como los más antiguos. */
+    private fun manyDocs() {
+        scenario.close()
+        val now = System.currentTimeMillis()
+        docs.listFiles()!!.forEach { it.setLastModified(now - 90_000_000) }
+        for (n in 1..12) TestPdfs.make(file("Doc $n.pdf"), 1, "DOC$n").setLastModified(now - (12 - n) * 60_000)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Doc 12.pdf")
+    }
+
+    @Test
+    fun herramientas_muestran_cinco_recientes_y_ver_todos_busca() {
+        manyDocs()
+        openTool("Dividir PDF")
+        for (n in 8..12) assertTrue("falta Doc $n", exists("Doc $n.pdf"))
+        assertFalse(exists("Doc 7.pdf"))
+        rule.onNodeWithText("Ver todos (15)").performClick()
+        waitText("Mis documentos")
+        rule.onNodeWithTag("buscar_todos").performTextInput("informe")
+        waitText("Informe.pdf")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        rule.waitUntil(5_000) { !exists("Mis documentos") }
+        assertTrue("el elegido queda a la vista aunque no sea reciente", exists("Informe.pdf"))
+        rule.onNodeWithTag("campo_rangos").performTextInput("1-2")
+        apply()
+        waitText("Informe_parte1.pdf")
+        assertEquals(2, pages("Informe_parte1.pdf"))
+    }
+
+    @Test
+    fun unir_eligiendo_varios_desde_ver_todos() {
+        manyDocs()
+        openTool("Unir PDF")
+        rule.onNodeWithText("Doc 12.pdf").performClick()
+        rule.onNodeWithText("Ver todos (15)").performClick()
+        rule.onNodeWithTag("buscar_todos").performTextInput("Notas")
+        rule.waitUntil(5_000) { exists("Notas.pdf") }
+        rule.onNodeWithText("Notas.pdf").performClick()
+        rule.onNodeWithText("Listo (2)").performClick()
+        rule.waitUntil(5_000) { !exists("Mis documentos") }
+        apply()
+        waitText("Doc 12_unido.pdf")
+        val t = text("Doc 12_unido.pdf")
+        assertTrue(t.indexOf("DOC12 pagina 1") in 0 until t.indexOf("NOTAS pagina 1"))
     }
 
     /* ---------- Abrir con ---------- */

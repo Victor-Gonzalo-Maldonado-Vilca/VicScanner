@@ -13,6 +13,11 @@ import java.io.File
 object Images {
     fun capturesDir(context: Context): File = File(context.cacheDir, "captures").apply { mkdirs() }
 
+    /** Borra las imágenes temporales que quedaron de una sesión anterior. */
+    fun clearTemp(context: Context) {
+        capturesDir(context).listFiles()?.forEach { it.delete() }
+    }
+
     fun newCaptureFile(context: Context): File =
         File(capturesDir(context), "img_${System.currentTimeMillis()}_${(0..9999).random()}.jpg")
 

@@ -34,6 +34,10 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("1.5", "Fotos a salvo y listas cortas", listOf(
+        "Las fotos de la cámara ya no se pierden al cambiar de pestaña ni al cerrar la app.",
+        "Las herramientas muestran solo tus 5 PDF más recientes; Ver todos abre la lista completa con buscador.",
+    )),
     Release("1.4", "Ordenar páginas y revisar fotos", listOf(
         "En el visor, Ordenar cambia las páginas de lugar: arrástralas o usa los botones Antes y Después.",
         "La cámara muestra las fotos tomadas: toca una para verla en grande y quitar solo esa.",

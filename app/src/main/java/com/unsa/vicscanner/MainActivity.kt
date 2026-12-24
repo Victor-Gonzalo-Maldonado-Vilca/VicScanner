@@ -48,6 +48,8 @@ import androidx.navigation.navArgument
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.unsa.vicscanner.data.CameraPhotos
+import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.Prefs
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) pendingOpen = intent.getStringExtra(EXTRA_OPEN)
         PdfOps.init(this)
         PdfLibrary.clearUnlocked(this)
+        if (savedInstanceState == null) Images.clearTemp(this)
         enableEdgeToEdge()
         setContent {
             val prefs = remember { Prefs(applicationContext) }
@@ -104,6 +107,7 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val library = remember { PdfLibrary(context.applicationContext) }
+    val photos = remember { CameraPhotos(context.applicationContext) }
     LaunchedEffect(Unit) { library.refresh() }
 
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
@@ -191,7 +195,10 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
                 )
             }
             composable("camera") {
-                CameraScreen(padding, library, prefs.quality, onCreated = openViewer)
+                CameraScreen(padding, library, photos, scope, prefs.quality, onCreated = { name ->
+                    // Si mientras tanto se pasó a otra pestaña, no se interrumpe lo que se está haciendo
+                    if (nav.currentDestination?.route == "camera") openViewer(name)
+                })
             }
             composable("tools") {
                 ToolsScreen(padding) { tool -> nav.navigate("tool/${tool.id}") }
