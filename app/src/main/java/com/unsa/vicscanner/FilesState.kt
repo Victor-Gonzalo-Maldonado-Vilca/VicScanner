@@ -42,6 +42,9 @@ class FilesState(private val app: Application) : AndroidViewModel(app) {
     var folder by mutableStateOf<String?>(null)
     var sort by mutableStateOf(FileSort.RECENT)
 
+    /** Se pidió ver la lista entera, no solo lo que cabe en la pantalla. */
+    var expanded by mutableStateOf(false)
+
     val filtering get() = query.isNotBlank() || kind != null || folder != null
 
     /** Carpetas con documentos y cuántos hay en cada una, primero las que tienen más. */

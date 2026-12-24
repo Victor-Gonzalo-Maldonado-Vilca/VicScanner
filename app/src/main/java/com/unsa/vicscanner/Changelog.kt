@@ -36,6 +36,11 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("3.1", "Listas más cortas", listOf(
+        "Inicio y Archivos muestran solo los documentos que caben en la pantalla.",
+        "Ver más enseña el resto y Ver menos vuelve a la lista corta.",
+        "Al buscar por nombre se ven todas las coincidencias.",
+    )),
     Release("3.0", "Todos tus documentos en un lugar", listOf(
         "Nueva pestaña Archivos: los PDF, Word, Excel, PowerPoint y textos de todo el teléfono.",
         "Búscalos por nombre, filtra por tipo o carpeta y ordénalos por fecha, nombre o tamaño.",

@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +85,11 @@ fun HomeScreen(
     var exporting by remember { mutableStateOf<PdfDoc?>(null) }
     val download = rememberDownload(scope)
     val docs = library.docs
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val short = rememberShortList(row = 78.dp)
     val filtered = docs.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    // Al buscar se ven todas las coincidencias
+    val visible = if (expanded || query.isNotBlank()) filtered.size else short.visible(filtered.size)
 
     val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val doc = exporting
@@ -100,37 +105,39 @@ fun HomeScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding),
+        modifier = Modifier.fillMaxSize().padding(padding).then(short.list),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
     ) {
         item {
-            ScreenTitle("VicScanner", "Escanea, guarda y comparte tus documentos")
-            Spacer(Modifier.height(16.dp))
-            ScanCard(onScan)
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction("Tomar foto", Icons.Outlined.CameraAlt, onCamera, Modifier.weight(1f).fillMaxHeight())
-                QuickAction("Imágenes a PDF", Icons.Outlined.Image, onImages, Modifier.weight(1f).fillMaxHeight())
+            Column(short.header) {
+                ScreenTitle("VicScanner", "Escanea, guarda y comparte tus documentos")
+                Spacer(Modifier.height(16.dp))
+                ScanCard(onScan)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAction("Tomar foto", Icons.Outlined.CameraAlt, onCamera, Modifier.weight(1f).fillMaxHeight())
+                    QuickAction("Imágenes a PDF", Icons.Outlined.Image, onImages, Modifier.weight(1f).fillMaxHeight())
+                }
+                Spacer(Modifier.height(24.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Mis documentos",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    if (docs.isNotEmpty()) ListCount(
+                        if (query.isBlank()) "${docs.size}" else countOf(filtered.size, "resultado"),
+                        showLess = expanded && query.isBlank() && short.visible(docs.size) < docs.size,
+                        onLess = { expanded = false },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                if (docs.isNotEmpty()) {
+                    SearchField(query, { query = it }, Modifier.testTag("buscar"))
+                    Spacer(Modifier.height(12.dp))
+                }
             }
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Mis documentos",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                if (docs.isNotEmpty()) Text(
-                    if (query.isBlank()) "${docs.size}" else countOf(filtered.size, "resultado"),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-        if (docs.isNotEmpty()) item {
-            SearchField(query, { query = it }, Modifier.testTag("buscar"))
-            Spacer(Modifier.height(12.dp))
         }
         if (library.loaded && filtered.isEmpty()) item {
             if (docs.isEmpty()) {
@@ -143,7 +150,7 @@ fun HomeScreen(
                 EmptyMessage(Icons.Outlined.SearchOff, "No hay archivos que coincidan.", "Prueba con otra parte del nombre.")
             }
         }
-        items(filtered, key = { it.name }) { doc ->
+        items(filtered.take(visible), key = { it.name }) { doc ->
             DocRow(
                 doc = doc,
                 onOpen = { onOpen(doc.name) },
@@ -158,6 +165,7 @@ fun HomeScreen(
             )
             Spacer(Modifier.height(8.dp))
         }
+        if (visible < filtered.size) item(key = "/mas") { MoreButton(filtered.size - visible) { expanded = true } }
     }
 
     renaming?.let { doc ->

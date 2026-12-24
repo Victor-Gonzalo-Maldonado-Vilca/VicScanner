@@ -111,40 +111,50 @@ fun FilesScreen(
     var details by remember { mutableStateOf<DeviceDoc?>(null) }
     var using by remember { mutableStateOf<DeviceDoc?>(null) }
     val shown = state.shown
+    val short = rememberShortList(row = 70.dp)
+    // Al buscar por nombre se ven todas las coincidencias
+    val searching = state.query.isNotBlank()
+    val visible = if (state.expanded || searching) shown.size else short.visible(shown.size)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding).testTag("lista_archivos"),
+        modifier = Modifier.fillMaxSize().padding(padding).then(short.list).testTag("lista_archivos"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
     ) {
         item(key = "/cabecera") {
-            ScreenTitle("Archivos", "Los documentos de todo tu teléfono")
-            Spacer(Modifier.height(16.dp))
-            SearchField(state.query, { state.query = it }, Modifier.testTag("buscar_archivos"))
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                KindChip("Todos", state.kind == null) { state.kind = null }
-                DocKind.entries.forEach { kind -> KindChip(kind.label, state.kind == kind) { state.kind = kind } }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice(state.folder ?: "Todas las carpetas", Icons.Outlined.Folder, Modifier.weight(1f).testTag("carpeta")) { close ->
-                    CheckItem("Todas las carpetas", state.folder == null) { state.folder = null; close() }
-                    state.folders.forEach { (name, count) ->
-                        CheckItem("$name ($count)", state.folder == name) { state.folder = name; close() }
+            Column(short.header) {
+                ScreenTitle("Archivos", "Los documentos de todo tu teléfono")
+                Spacer(Modifier.height(16.dp))
+                SearchField(state.query, { state.query = it }, Modifier.testTag("buscar_archivos"))
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    KindChip("Todos", state.kind == null) { state.kind = null }
+                    DocKind.entries.forEach { kind -> KindChip(kind.label, state.kind == kind) { state.kind = kind } }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Choice(state.folder ?: "Todas las carpetas", Icons.Outlined.Folder, Modifier.weight(1f).testTag("carpeta")) { close ->
+                        CheckItem("Todas las carpetas", state.folder == null) { state.folder = null; close() }
+                        state.folders.forEach { (name, count) ->
+                            CheckItem("$name ($count)", state.folder == name) { state.folder = name; close() }
+                        }
+                    }
+                    Choice(state.sort.label, Icons.Outlined.SwapVert, Modifier.weight(1f).testTag("orden")) { close ->
+                        FileSort.entries.forEach { sort -> CheckItem(sort.label, state.sort == sort) { state.sort = sort; close() } }
                     }
                 }
-                Choice(state.sort.label, Icons.Outlined.SwapVert, Modifier.weight(1f).testTag("orden")) { close ->
-                    FileSort.entries.forEach { sort -> CheckItem(sort.label, state.sort == sort) { state.sort = sort; close() } }
+                Spacer(Modifier.height(14.dp))
+                if (state.loaded && state.docs.isNotEmpty()) {
+                    ListCount(
+                        countOf(shown.size, if (state.filtering) "resultado" else "documento"),
+                        showLess = state.expanded && !searching && short.visible(shown.size) < shown.size,
+                        onLess = { state.expanded = false },
+                    )
+                    Spacer(Modifier.height(8.dp))
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-            if (state.loaded && state.docs.isNotEmpty()) {
-                Text(countOf(shown.size, if (state.filtering) "resultado" else "documento"), fontSize = 14.sp, color = muted)
-                Spacer(Modifier.height(8.dp))
             }
         }
         if (!state.loaded) item(key = "/cargando") {
@@ -163,7 +173,7 @@ fun FilesScreen(
                 }
             }
         }
-        items(shown, key = { it.file.path }) { doc ->
+        items(shown.take(visible), key = { it.file.path }) { doc ->
             val isPdf = doc.kind == DocKind.PDF
             val open = { if (isPdf) onOpenPdf(doc.file) else context.openWithOtherApp(doc) }
             FileRow(doc, open) { close ->
@@ -180,6 +190,7 @@ fun FilesScreen(
             }
             Spacer(Modifier.height(8.dp))
         }
+        if (visible < shown.size) item(key = "/mas") { MoreButton(shown.size - visible) { state.expanded = true } }
     }
 
     using?.let { doc -> FileToolsSheet(onPick = { using = null; onTool(it, doc.file) }, onDismiss = { using = null }) }

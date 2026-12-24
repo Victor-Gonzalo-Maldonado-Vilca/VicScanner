@@ -158,6 +158,31 @@ class AppUiTest {
         waitText("Informe.pdf")
     }
 
+    private fun shows(name: String): Boolean {
+        val list = rule.onAllNodes(hasScrollToNodeAction())[0]
+        return runCatching { list.performScrollToNode(hasText(name)) }.isSuccess
+    }
+
+    @Test
+    fun inicio_muestra_lo_que_cabe_y_ver_mas_el_resto() {
+        scenario.close()
+        repeat(12) { i -> file("Informe.pdf").copyTo(file("Copia ${i + 10}.pdf")).setLastModified(1_000_000_000_000L - i * 100_000L) }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("15")
+        assertFalse("el último no cabe", shows("Copia 21.pdf"))
+        rule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasTestTag("ver_mas"))
+        rule.onNodeWithTag("ver_mas").performClick()
+        rule.waitForIdle()
+        assertTrue("ver más los enseña todos", shows("Copia 21.pdf"))
+        shows("Mis documentos")
+        rule.onNodeWithText("Ver menos").performClick()
+        rule.waitForIdle()
+        assertFalse(shows("Copia 21.pdf"))
+        shows("Mis documentos")
+        rule.onNodeWithTag("buscar").performTextInput("copia 21")
+        waitText("Copia 21.pdf") // buscar mira en todos
+    }
+
     @Test
     fun inicio_sin_documentos_explica_como_empezar() {
         scenario.close()
@@ -1427,6 +1452,30 @@ class AppUiTest {
             waitText("Tema")
             rule.onNodeWithText("Archivos").performClick()
             waitText("2 resultados")
+        } finally {
+            phone.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun archivos_muestra_lo_que_cabe_y_ver_mas_el_resto() {
+        try {
+            openFiles()
+            repeat(12) { i -> File(phone, "largo ${i + 10}.csv").writeText("a,b") }
+            rule.onNodeWithTag("buscar_archivos").performTextReplacement("")
+            rule.onNodeWithText("Ajustes").performClick()
+            waitText("Tema")
+            rule.onNodeWithText("Archivos").performClick() // al volver se buscan los nuevos
+            rule.onNodeWithText("Excel").performClick()
+            rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("ver_mas")).fetchSemanticsNodes().isNotEmpty() }
+            fun rows() = rule.onAllNodes(hasText("largo", substring = true)).fetchSemanticsNodes().size
+            val before = rows()
+            assertTrue("se ven $before", before in 3..11)
+            rule.onNodeWithTag("ver_mas").performClick()
+            waitText("Ver menos")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("ver_mas")).fetchSemanticsNodes().isEmpty() }
+            rule.onNodeWithText("Ver menos").performClick()
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("ver_mas")).fetchSemanticsNodes().isNotEmpty() }
         } finally {
             phone.deleteRecursively()
         }
