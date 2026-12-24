@@ -12,15 +12,25 @@ android {
         applicationId = "com.unsa.vicscanner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "4.0"
+        versionCode = 19
+        versionName = "4.1"
         // El lector de texto pesa unos 11 MB por tipo de procesador: teléfonos (arm) y emulador (x86_64)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // La clave y su contraseña no están en el proyecto: las pone firmar.ps1. Sin ellas, el APK sale sin firmar
+    val keystore = System.getenv("VIC_KEYSTORE")
+    if (keystore != null) signingConfigs.create("release") {
+        storeFile = file(keystore)
+        storePassword = System.getenv("VIC_PASSWORD")
+        keyAlias = "vicscanner"
+        keyPassword = System.getenv("VIC_PASSWORD")
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

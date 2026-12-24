@@ -9,3 +9,7 @@
 .externalNativeBuild
 .cxx
 .kotlin/
+# La clave de firma nunca se sube
+*.jks
+*.keystore
+*.apk

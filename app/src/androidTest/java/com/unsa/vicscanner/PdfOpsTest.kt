@@ -17,6 +17,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.unsa.vicscanner.data.Backup
 import com.unsa.vicscanner.data.DeviceDocs
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
@@ -25,6 +26,7 @@ import com.unsa.vicscanner.data.ReadPage
 import com.unsa.vicscanner.data.ReadWord
 import com.unsa.vicscanner.data.SignatureImage
 import com.unsa.vicscanner.data.TextReader
+import com.unsa.vicscanner.data.UserException
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -440,6 +442,68 @@ class PdfOpsTest {
             assertEquals(595 * 0.5f, letters.first().xDirAdj, 3f)
             assertEquals(595 * 0.7f, letters[5].let { it.xDirAdj + it.widthDirAdj }, 3f)
             assertEquals(842 * 0.594f, letters.first().yDirAdj, 3f)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun copia_de_seguridad_se_guarda_y_se_recupera_sin_repetir(): Unit = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.cacheDir, "copia").apply { deleteRecursively(); mkdirs() }
+        val library = PdfLibrary(context)
+        library.dir.listFiles()!!.forEach { it.delete() }
+        try {
+            val a = TestPdfs.make(File(library.dir, "Informe año 2026.pdf"), 2, "INFORME").apply { setLastModified(1_700_000_000_000) }
+            val b = TestPdfs.make(File(library.dir, "Notas.pdf"), 1, "NOTAS")
+            val original = a.readBytes()
+            val zip = File(folder, "copia.zip")
+            Backup.write(listOf(a, b), zip.outputStream()) {}
+            Backup.check(zip.inputStream())
+
+            // Se pierde uno, y otro con el mismo nombre tiene ahora otro contenido
+            a.delete()
+            TestPdfs.make(b, 3, "OTRAS NOTAS")
+            suspend fun recover() = library.restore(Backup.extract(zip.inputStream(), File(folder, "x").apply { deleteRecursively() }) {})
+            assertEquals(2, recover())
+            assertTrue(original.contentEquals(a.readBytes()))
+            assertEquals("conserva la fecha", 1_700_000_000_000, a.lastModified())
+            assertEquals("no pisa el que ya estaba", 3, PdfOps.pageCount(b))
+            assertEquals(1, PdfOps.pageCount(File(library.dir, "Notas (2).pdf")))
+            assertEquals("la segunda vez no repite nada", 0, recover())
+            assertEquals(3, library.docs.size)
+        } finally {
+            folder.deleteRecursively()
+            library.dir.listFiles()!!.forEach { it.delete() }
+        }
+    }
+
+    @Test
+    fun copia_de_seguridad_rechaza_archivos_ajenos_cortados_y_rutas_peligrosas() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.cacheDir, "copia2").apply { deleteRecursively(); mkdirs() }
+        fun problem(file: File) = runCatching { Backup.check(file.inputStream()) }.exceptionOrNull().let { it as? UserException }?.message
+        fun zip(name: String, vararg entries: Pair<String, String>) = File(folder, name).also { file ->
+            java.util.zip.ZipOutputStream(file.outputStream()).use { z ->
+                entries.forEach { (path, text) -> z.putNextEntry(java.util.zip.ZipEntry(path)); z.write(text.toByteArray()); z.closeEntry() }
+            }
+        }
+        try {
+            assertEquals("el archivo no es una copia de VicScanner", problem(File(folder, "texto.zip").apply { writeText("hola") }))
+            assertEquals("el archivo no es una copia de VicScanner", problem(zip("ajeno.zip", "foto.txt" to "x")))
+            assertEquals("la copia está incompleta", problem(zip("falta.zip", "vicscanner.txt" to "Documentos: 2", "documentos/a.pdf" to "x")))
+
+            val whole = File(folder, "entera.zip")
+            Backup.write(List(3) { TestPdfs.make(File(folder, "nota..$it.pdf"), 5, "D$it") }, whole.outputStream()) {}
+            assertEquals("un nombre con puntos seguidos es normal", null, problem(whole))
+            val cut = File(folder, "cortada.zip").apply { writeBytes(whole.readBytes().let { it.copyOf(it.size / 2) }) }
+            assertTrue("" + problem(cut), problem(cut) != null)
+
+            val out = File(folder, "salida")
+            // Las versiones nuevas de Android ya rechazan estas rutas; en las demás se usa solo el nombre
+            val files = runCatching { Backup.extract(zip("malo.zip", "vicscanner.txt" to "Documentos: 1", "documentos/../../fuera.pdf" to "x").inputStream(), out) {} }
+            assertTrue(files.isFailure || files.getOrThrow().single().canonicalPath.startsWith(out.canonicalPath))
+            assertFalse(File(folder, "fuera.pdf").exists())
         } finally {
             folder.deleteRecursively()
         }

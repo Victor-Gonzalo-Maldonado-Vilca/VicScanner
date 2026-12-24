@@ -1,5 +1,7 @@
 package com.unsa.vicscanner
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +21,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -37,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.Prefs
 import com.unsa.vicscanner.data.ScanQuality
@@ -45,6 +52,13 @@ import com.unsa.vicscanner.data.formatSize
 
 @Composable
 fun SettingsScreen(padding: PaddingValues, prefs: Prefs, library: PdfLibrary) {
+    val backup = viewModel<BackupState>()
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) backup.save(library, uri)
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) backup.restore(library, uri)
+    }
     var showChangelog by remember { mutableStateOf(false) }
     val docs = library.docs
     Column(
@@ -67,12 +81,45 @@ fun SettingsScreen(padding: PaddingValues, prefs: Prefs, library: PdfLibrary) {
             Info(
                 Icons.Outlined.Folder,
                 "${countOf(docs.size, "documento")} · ${formatSize(docs.sumOf { it.sizeBytes })}",
-                "Se guardan solo en este teléfono. Si desinstalas la app se borran: descarga los importantes.",
+                "Se guardan solo en este teléfono. Si desinstalas la app se borran: haz antes una copia de seguridad.",
+            )
+            Info(
+                Icons.Outlined.Backup,
+                "Guardar copia de seguridad",
+                if (docs.isEmpty()) "Todavía no tienes documentos" else "Todos tus documentos en un solo archivo",
+                onClick = { save.launch(backup.fileName) }.takeIf { docs.isNotEmpty() && backup.progress == null },
+            )
+            Info(
+                Icons.Outlined.Restore,
+                "Recuperar copia",
+                "Trae de vuelta los documentos. Los que ya tienes no se tocan",
+                // Algunos gestores de archivos no reconocen el tipo de los .zip
+                onClick = { restore.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+                    .takeIf { backup.progress == null },
             )
         }
         Section("Acerca de") {
             Info(Icons.Outlined.Info, "VicScanner ${BuildConfig.VERSION_NAME}", "Gratis y sin anuncios")
             Info(Icons.Outlined.AutoAwesome, "Novedades", "Lo que cambia en cada versión", onClick = { showChangelog = true })
+        }
+    }
+    backup.progress?.let { text ->
+        AlertDialog(
+            onDismissRequest = {}, // cerrar la app a medias dejaría la copia incompleta
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { SheetTitle("Copia de seguridad") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                    Text(text, Modifier.padding(start = 16.dp))
+                }
+            },
+            confirmButton = {},
+        )
+    }
+    backup.outcome?.let { (title, text) ->
+        AppDialog(title, confirm = "Entendido", dismiss = null, onConfirm = { backup.outcome = null }, onDismiss = { backup.outcome = null }) {
+            Text(text)
         }
     }
     if (showChangelog) ChangelogSheet(onDismiss = { showChangelog = false })

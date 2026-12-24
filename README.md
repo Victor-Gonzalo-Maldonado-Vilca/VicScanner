@@ -53,7 +53,7 @@ La cámara, el escáner y cada herramienta muestran primero el resultado: desde 
 
 **Privacidad**
 - El acceso a todos los archivos es opcional y solo se pide en la pestaña Archivos. Sin él, el resto funciona igual. Google Play solo admite ese permiso en algunos tipos de app: tenlo en cuenta si quieres publicarla.
-- Los documentos se guardan solo en el teléfono y no entran en la copia de seguridad de Android. Si cambias de equipo, guarda antes una copia de los que quieras conservar.
+- Los documentos se guardan solo en el teléfono y no entran en la copia de seguridad de Android. Antes de cambiar de equipo o desinstalar la app, usa **Ajustes → Guardar copia de seguridad**: crea un `.zip` con todos, que luego se recupera desde el mismo sitio. La copia no lleva contraseña.
 
 ## Requisitos
 
@@ -76,9 +76,21 @@ Abre la carpeta en Android Studio y ejecuta `app`. Desde la terminal de Windows,
 
 El APK queda en `app/build/outputs/apk/debug/`.
 
+### APK firmado
+
+Para instalar la app en otros teléfonos o pasarla a otras personas:
+
+```
+powershell -ExecutionPolicy Bypass -File .\firmar.ps1
+```
+
+La primera vez crea tu clave en `Documentos\VicScanner-firma` y te pide una contraseña. Después deja ahí mismo el APK de cada versión. Guarda una copia de la clave y de la contraseña fuera de la PC: sin ellas no podrás crear versiones que se instalen encima de la anterior. La clave no se sube al repositorio.
+
+El APK firmado no se instala encima del de desarrollo (`assembleDebug`): hay que desinstalar la app, y eso borra sus documentos. Haz antes una copia de seguridad.
+
 ## Pruebas
 
-Hay 86 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 88 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -135,6 +147,7 @@ app/src/main/java/com/unsa/vicscanner/
 ├── PageSorter.kt        ordenar páginas
 ├── PageViewer.kt        página completa con zoom
 ├── OpenPdfActivity.kt   recibe los PDF de "Abrir con"
+├── BackupState.kt       guardar y recuperar la copia de seguridad
 ├── SettingsScreen.kt    ajustes
 ├── Buttons.kt           botones comunes
 ├── Fields.kt            campos comunes: buscador, nombre y contraseña

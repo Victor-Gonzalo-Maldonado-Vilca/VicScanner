@@ -36,6 +36,11 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("4.1", "Tus documentos a salvo", listOf(
+        "Nueva copia de seguridad en Ajustes: todos los documentos de Inicio en un solo archivo.",
+        "Elige dónde guardarla: en el teléfono, en Drive o donde quieras. La app comprueba que esté completa.",
+        "Recupérala en otro teléfono o después de reinstalar. Los documentos que ya tienes no se repiten.",
+    )),
     Release("4.0", "Del papel al texto", listOf(
         "Nueva función Reconocer texto: lee tus escaneos y fotos para copiar lo que dicen.",
         "Copia, comparte o descarga el texto como .txt, entero o solo una parte.",

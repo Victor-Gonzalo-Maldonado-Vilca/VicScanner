@@ -170,6 +170,24 @@ class PdfLibrary(private val context: Context) {
         kept
     }
 
+    /** Guarda los PDF de una copia de seguridad con su fecha, sin repetir los que ya están. Devuelve cuántos añadió. */
+    suspend fun restore(files: List<File>): Int = withContext(Dispatchers.IO) {
+        val added = mutableListOf<File>()
+        try {
+            for (file in files) {
+                if (dir.listFiles().orEmpty().any { it.length() == file.length() && sameContent(it, file) }) continue
+                val out = newFile(file.name).also { added.add(it) }
+                file.copyTo(out)
+                out.setLastModified(file.lastModified())
+            }
+        } catch (e: Throwable) {
+            added.forEach { it.delete() }
+            throw e
+        }
+        refresh()
+        added.size
+    }
+
     private fun sameContent(a: File, b: File): Boolean =
         a.inputStream().buffered().use { x ->
             b.inputStream().buffered().use { y ->
