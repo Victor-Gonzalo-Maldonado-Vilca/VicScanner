@@ -25,15 +25,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -64,7 +62,9 @@ import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.ScanQuality
+import com.unsa.vicscanner.ui.theme.Night
 import com.unsa.vicscanner.ui.theme.Sky
+import com.unsa.vicscanner.ui.theme.Veil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -155,12 +155,14 @@ fun CameraScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF1B242D)).padding(padding)) {
+    Box(Modifier.fillMaxSize().background(Night).padding(padding)) {
         if (!granted) {
             Column(
                 Modifier.align(Alignment.Center).padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Icon(Icons.Outlined.CameraAlt, null, Modifier.size(48.dp), tint = Color.White)
+                Spacer(Modifier.height(12.dp))
                 Text(
                     "VicScanner necesita permiso para usar la cámara y fotografiar tus documentos.",
                     color = Color.White,
@@ -197,28 +199,24 @@ fun CameraScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 16.dp)
-                .background(Color(0x99000000), CircleShape)
+                .background(Veil, CircleShape)
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
 
-        val roundButton = Modifier.size(54.dp).background(Color(0x99000000), CircleShape)
+        val roundButton = Modifier.size(54.dp).background(Veil, CircleShape)
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 20.dp)) {
             if (captures.isNotEmpty()) {
                 PhotoStrip(captures, enabled = !busy, onOpen = { reviewing = it })
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    Button(
-                        enabled = !busy,
+                    PrimaryButton(
+                        "Descartar",
                         onClick = { if (captures.size > 1) confirmDiscard = true else photos.clear() },
-                        shape = ButtonShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0x99000000),
-                            contentColor = Color.White,
-                            disabledContainerColor = Color(0x66000000),
-                            disabledContentColor = Color.LightGray,
-                        ),
-                        modifier = Modifier.height(54.dp),
-                    ) { Text("Descartar", fontWeight = FontWeight.SemiBold) }
+                        enabled = !busy,
+                        container = Veil,
+                        content = Color.White,
+                        modifier = Modifier.widthIn(min = 116.dp),
+                    )
                     Spacer(Modifier.size(12.dp))
                     PrimaryButton(
                         "Crear PDF (${captures.size})",
@@ -277,14 +275,12 @@ fun CameraScreen(
     }
 
     if (confirmDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
-            title = { Text("¿Descartar las ${captures.size} fotos?") },
-            text = { Text("Para quitar solo una, tócala en la fila de miniaturas.") },
-            confirmButton = {
-                TextButton(onClick = { confirmDiscard = false; photos.clear() }) { Text("Descartar todas") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } },
+        DangerDialog(
+            title = "¿Descartar las ${captures.size} fotos?",
+            text = "Para quitar solo una, tócala en la fila de miniaturas.",
+            confirm = "Descartar todas",
+            onConfirm = { confirmDiscard = false; photos.clear() },
+            onDismiss = { confirmDiscard = false },
         )
     }
 }

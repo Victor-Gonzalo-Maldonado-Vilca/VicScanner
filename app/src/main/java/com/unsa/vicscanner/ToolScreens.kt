@@ -1,6 +1,7 @@
 package com.unsa.vicscanner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,8 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,7 +34,6 @@ import androidx.compose.ui.unit.sp
 /* ---------- Pestaña "Funciones PDF" ---------- */
 @Composable
 fun ToolsScreen(padding: PaddingValues, onTool: (Tool) -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize().padding(padding),
@@ -45,18 +42,11 @@ fun ToolsScreen(padding: PaddingValues, onTool: (Tool) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            ScreenTitle("Herramientas PDF", "Elige qué quieres hacer con tus documentos")
+            ScreenTitle("Funciones PDF", "Elige qué quieres hacer con tus documentos")
         }
         ToolGroup.entries.forEach { group ->
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    group.label,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.6.sp,
-                    color = muted,
-                    modifier = Modifier.padding(top = 6.dp).semantics { heading() },
-                )
+                SectionTitle(group.label, Modifier.padding(top = 6.dp))
             }
             items(Tool.entries.filter { it.group == group }) { tool -> ToolCard(tool) { onTool(tool) } }
         }
@@ -68,14 +58,14 @@ private fun ToolCard(tool: Tool, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = CardShape,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(12.dp)) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = CardShape,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                 contentColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(38.dp),

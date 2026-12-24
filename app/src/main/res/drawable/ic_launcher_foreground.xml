@@ -6,17 +6,17 @@
     android:viewportHeight="108">
     <!-- Hoja -->
     <path
-        android:fillColor="#BDDDFC"
+        android:fillColor="#FFFFFF"
         android:pathData="M36,28h24l12,12v40a4,4 0,0 1,-4 4H36a4,4 0,0 1,-4 -4V32a4,4 0,0 1,4 -4z" />
     <path
-        android:fillColor="#88BDF2"
+        android:fillColor="#BFDBFE"
         android:pathData="M60,28l12,12H64a4,4 0,0 1,-4 -4z" />
     <!-- Líneas de texto -->
     <path
-        android:fillColor="#6A89A7"
+        android:fillColor="#2563EB"
         android:pathData="M40,52h28v3H40zM40,60h28v3H40zM40,68h18v3H40z" />
     <!-- Línea de escaneo -->
     <path
-        android:fillColor="#88BDF2"
+        android:fillColor="#93C5FD"
         android:pathData="M26,48h56v4H26z" />
 </vector>

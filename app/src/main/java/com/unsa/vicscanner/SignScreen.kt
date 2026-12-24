@@ -79,6 +79,7 @@ import com.unsa.vicscanner.data.PdfDoc
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
+import com.unsa.vicscanner.ui.theme.Blue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -184,6 +185,7 @@ private fun PlaceSignature(state: SignState, doc: PdfDoc, onBack: () -> Unit) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
         topBar = { ToolTopBar("Firmar PDF", doc.name, onBack) },
         bottomBar = {
             BottomPanel {
@@ -308,7 +310,7 @@ private fun SignPage(state: SignState, doc: PdfDoc, modifier: Modifier) {
                     modifier = Modifier
                         .offset(pageWidth * state.x - w / 2, pageHeight * state.y - h / 2)
                         .size(w, h)
-                        .border(1.dp, Color(0xFF2563EB), RoundedCornerShape(2.dp))
+                        .border(1.dp, Blue, RoundedCornerShape(2.dp))
                         .testTag("firma_puesta"),
                 )
             }
@@ -321,12 +323,12 @@ private fun DrawDialog(onUse: (Bitmap) -> Unit, onDismiss: () -> Unit) {
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Dibuja tu firma", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                SheetTitle("Dibuja tu firma")
                 Spacer(Modifier.height(12.dp))
                 SignaturePad(strokes)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

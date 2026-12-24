@@ -11,10 +11,16 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -24,19 +30,23 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,7 +80,7 @@ fun PdfThumb(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val bmp = bitmap
             when {
-                locked -> Icon(Icons.Outlined.Lock, "Protegido", tint = Color(0xFF6A89A7), modifier = Modifier.size(22.dp))
+                locked -> Icon(Icons.Outlined.Lock, "Protegido", tint = Color(0xFF55637A), modifier = Modifier.size(22.dp))
                 bmp != null -> Image(
                     bitmap = bmp.asImageBitmap(),
                     contentDescription = null,
@@ -97,21 +107,105 @@ fun ScreenTitle(title: String, subtitle: String, modifier: Modifier = Modifier) 
     }
 }
 
-/** Pregunta antes de borrar algo: el botón de confirmar va en rojo. */
+/** Título de un apartado dentro de una pantalla. */
 @Composable
-fun DangerDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** Título de las hojas que suben desde abajo y de las ventanas emergentes. */
+@Composable
+fun SheetTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** Ventana emergente con las dos respuestas abajo. Con [danger], la de confirmar va en rojo. */
+@Composable
+fun AppDialog(
+    title: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    dismiss: String = "Cancelar",
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
+        containerColor = colors.surface,
+        title = { SheetTitle(title) },
+        text = content,
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                enabled = enabled,
+                colors = ButtonDefaults.textButtonColors(contentColor = if (danger) colors.error else colors.primary),
             ) { Text(confirm) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
     )
+}
+
+/** Pregunta antes de perder algo. */
+@Composable
+fun DangerDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    dismiss: String = "Cancelar",
+) = AppDialog(title, confirm, onConfirm, onDismiss, danger = true, dismiss = dismiss) { Text(text) }
+
+/** Aviso centrado cuando no hay nada que mostrar. */
+@Composable
+fun EmptyMessage(icon: ImageVector, title: String, text: String, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, Modifier.size(48.dp), tint = muted)
+        Spacer(Modifier.height(12.dp))
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
+        Text(text, fontSize = 14.sp, color = muted, textAlign = TextAlign.Center)
+    }
+}
+
+/** Círculo azul con un número (o una marca). */
+@Composable
+fun NumberBadge(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = modifier.size(24.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    }
+}
+
+/** Si una fila está elegida: su lugar o una marca; si no, un círculo vacío. */
+@Composable
+fun SelectMark(order: Int, showOrder: Boolean) {
+    if (order > 0) NumberBadge(if (showOrder) "$order" else "✓")
+    else Box(Modifier.size(24.dp).padding(1.dp).border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape))
 }
 
 /** "1 página", "3 páginas". */

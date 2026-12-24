@@ -1,18 +1,25 @@
 package com.unsa.vicscanner.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 // Paleta sobria: azul de acento sobre grises azulados
 val Sky = Color(0xFF93C5FD)
-private val Blue = Color(0xFF2563EB)
+val Blue = Color(0xFF2563EB)
+
+/** Fondo de lo que siempre es oscuro (cámara y fotos o páginas a pantalla completa) y velo de sus botones. */
+val Night = Color(0xFF0A101D)
+val Veil = Color(0x99000000)
 private val Ink = Color(0xFF0F172A)
 
 private val LightColors = lightColorScheme(
@@ -48,7 +55,7 @@ private val DarkColors = darkColorScheme(
     onSecondary = Color(0xFF0A101D),
     secondaryContainer = Color(0xFF1B2C4D),
     onSecondaryContainer = Color(0xFFDCE8FC),
-    background = Color(0xFF0A101D),
+    background = Night,
     onBackground = Color(0xFFE8EDF5),
     surface = Color(0xFF121A2B),
     onSurface = Color(0xFFE8EDF5),
@@ -74,6 +81,15 @@ private val AppTypography = Typography().run {
     )
 }
 
+/** Esquinas: campos y menús como los botones; ventanas emergentes como el panel de abajo. */
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp),
+)
+
 @Composable
 fun VicScannerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -82,6 +98,7 @@ fun VicScannerTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = AppTypography,
+        shapes = AppShapes,
         content = content,
     )
 }

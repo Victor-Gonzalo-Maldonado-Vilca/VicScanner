@@ -117,7 +117,7 @@ class AppUiTest {
 
     private fun openTool(title: String) {
         rule.onNodeWithText("Funciones").performClick()
-        waitText("Herramientas PDF")
+        waitText("Funciones PDF")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
         rule.onNodeWithText(title).performClick()
         rule.onNodeWithTag("aplicar").assertIsDisplayed()
@@ -949,7 +949,7 @@ class AppUiTest {
         openIt()
         assertEquals(4, docs.listFiles()!!.size)
         rule.onNodeWithContentDescription("Atrás").performClick()
-        waitText("Herramientas PDF")
+        waitText("Funciones PDF")
         before = 4
         openIt()
         assertEquals("ya estaba guardado", 4, docs.listFiles()!!.size)
@@ -1013,7 +1013,7 @@ class AppUiTest {
         waitZoom(1, "Zoom 100 %")
         rule.onNodeWithContentDescription("Cerrar página").performClick()
         rule.onNodeWithContentDescription("Atrás").performClick()
-        waitText("Herramientas PDF")
+        waitText("Funciones PDF")
         rule.waitUntil(5_000) { unlockedCopies() == 0 }
     }
 

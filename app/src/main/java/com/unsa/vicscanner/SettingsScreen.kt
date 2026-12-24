@@ -1,6 +1,7 @@
 package com.unsa.vicscanner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -33,9 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unsa.vicscanner.data.PdfLibrary
@@ -84,15 +83,9 @@ fun SettingsScreen(padding: PaddingValues, prefs: Prefs, library: PdfLibrary) {
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column {
-        Text(
-            title,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() },
-        )
+        SectionTitle(title, Modifier.padding(bottom = 8.dp))
         Surface(
-            shape = ButtonShape,
+            shape = CardShape,
             color = colors.surface,
             border = BorderStroke(1.dp, colors.outlineVariant),
             modifier = Modifier.fillMaxWidth(),

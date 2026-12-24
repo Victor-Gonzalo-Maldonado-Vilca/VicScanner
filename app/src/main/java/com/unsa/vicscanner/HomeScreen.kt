@@ -3,6 +3,7 @@ package com.unsa.vicscanner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DocumentScanner
@@ -33,11 +32,9 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -47,9 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +59,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,26 +129,7 @@ fun HomeScreen(
             Spacer(Modifier.height(10.dp))
         }
         if (docs.isNotEmpty()) item {
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().testTag("buscar"),
-                placeholder = { Text("Buscar por nombre") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Outlined.Close, "Borrar búsqueda")
-                    }
-                },
-                singleLine = true,
-                shape = ButtonShape,
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            )
+            SearchField(query, { query = it }, Modifier.testTag("buscar"))
             Spacer(Modifier.height(12.dp))
         }
         if (library.loaded && filtered.isEmpty()) item {
@@ -188,31 +162,26 @@ fun HomeScreen(
 
     renaming?.let { doc ->
         var text by remember(doc.name) { mutableStateOf(doc.baseName) }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text("Renombrar") },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    suffix = { Text(".pdf") },
-                    modifier = Modifier.testTag("campo_renombrar"),
-                )
+        AppDialog(
+            title = "Renombrar",
+            confirm = "Guardar",
+            enabled = text.isNotBlank() && text.trim() != doc.baseName,
+            onConfirm = {
+                renaming = null
+                scope.launch(Dispatchers.Main) {
+                    if (!library.rename(doc, text)) context.toast("Ya existe un archivo con ese nombre")
+                }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = text.isNotBlank() && text.trim() != doc.baseName,
-                    onClick = {
-                        renaming = null
-                        scope.launch(Dispatchers.Main) {
-                            if (!library.rename(doc, text)) context.toast("Ya existe un archivo con ese nombre")
-                        }
-                    },
-                ) { Text("Guardar") }
-            },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancelar") } },
-        )
+            onDismiss = { renaming = null },
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                suffix = { Text(".pdf") },
+                modifier = Modifier.fillMaxWidth().testTag("campo_renombrar"),
+            )
+        }
     }
 
     deleting?.let { doc ->
@@ -273,21 +242,6 @@ private fun QuickAction(label: String, icon: ImageVector, onClick: () -> Unit, m
 }
 
 @Composable
-private fun EmptyMessage(icon: ImageVector, title: String, text: String) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, null, Modifier.size(48.dp), tint = muted)
-        Spacer(Modifier.height(12.dp))
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
-        Text(text, fontSize = 14.sp, color = muted, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
 private fun DocRow(
     doc: PdfDoc,
     onOpen: () -> Unit,
@@ -301,7 +255,7 @@ private fun DocRow(
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onOpen,
-        shape = RoundedCornerShape(12.dp),
+        shape = CardShape,
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
@@ -326,7 +280,12 @@ private fun DocRow(
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Opciones de ${doc.name}") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenu(
+                    expanded = menu,
+                    onDismissRequest = { menu = false },
+                    containerColor = colors.surface,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                ) {
                     MenuItem("Abrir", Icons.Outlined.Visibility) { menu = false; onOpen() }
                     MenuItem("Compartir", Icons.Outlined.Share) { menu = false; onShare() }
                     MenuItem("Descargar", Icons.Outlined.FileDownload) { menu = false; onDownload() }

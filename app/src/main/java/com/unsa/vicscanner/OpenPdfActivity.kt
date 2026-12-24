@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.unsa.vicscanner.data.PdfLibrary
+import com.unsa.vicscanner.ui.theme.VicScannerTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -27,7 +28,9 @@ class OpenPdfActivity : ComponentActivity() {
             return
         }
         setContent {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            VicScannerTheme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
         }
         lifecycleScope.launch {
             try {

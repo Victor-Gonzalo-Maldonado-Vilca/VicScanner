@@ -18,12 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +39,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unsa.vicscanner.data.Images
@@ -50,9 +46,9 @@ import com.unsa.vicscanner.data.PdfDoc
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Pantalla común de las herramientas de un solo PDF: la lista para elegirlo y, abajo, un panel con las opciones. */
 @Composable
@@ -120,8 +116,8 @@ fun PickScreen(
                 }
                 Text(hint, fontSize = 13.sp, color = muted)
             }
-            if (library.docs.isEmpty()) item {
-                Text("Aún no hay documentos en la app. Puedes importar uno del dispositivo.", color = muted)
+            if (library.loaded && library.docs.isEmpty()) item {
+                EmptyMessage(Icons.Outlined.Description, "Aún no tienes documentos", "Puedes importar uno del dispositivo.")
             }
             items(recents, key = { it.name }) { doc ->
                 val blocked = state.blocked(doc)
@@ -196,26 +192,4 @@ fun ColumnScope.PanelFields(content: @Composable ColumnScope.() -> Unit) {
         Modifier.weight(1f, fill = false).heightIn(max = max).verticalScroll(rememberScrollState()),
         content = content,
     )
-}
-
-/** Nombre opcional del PDF nuevo: si se deja vacío se usa el sugerido, que se ve de fondo. */
-@Composable
-fun NameField(value: String, suggested: String, enabled: Boolean, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text("Nombre del nuevo PDF (opcional)") },
-        placeholder = { if (suggested.isNotEmpty()) Text(suggested, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        singleLine = true,
-        enabled = enabled,
-        shape = ButtonShape,
-        trailingIcon = { ClearButton(value, "Borrar nombre") { onChange("") } },
-        modifier = Modifier.fillMaxWidth().testTag("campo_nombre"),
-    )
-}
-
-/** X para vaciar un campo; solo aparece si hay algo escrito. */
-@Composable
-fun ClearButton(value: String, label: String, onClear: () -> Unit) {
-    if (value.isNotEmpty()) IconButton(onClick = onClear) { Icon(Icons.Outlined.Close, label, Modifier.size(20.dp)) }
 }

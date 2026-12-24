@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,12 +28,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -285,12 +284,13 @@ fun PageSorter(file: File, pages: Int, working: Boolean, onClose: () -> Unit, on
     }
 
     if (confirmExit) {
-        AlertDialog(
-            onDismissRequest = { confirmExit = false },
-            title = { Text("¿Salir sin guardar?") },
-            text = { Text("Las páginas quedarán en el orden que tenían.") },
-            confirmButton = { TextButton(onClick = { confirmExit = false; onClose() }) { Text("Salir") } },
-            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("Seguir ordenando") } },
+        DangerDialog(
+            title = "¿Salir sin guardar?",
+            text = "Las páginas quedarán en el orden que tenían.",
+            confirm = "Salir",
+            onConfirm = { confirmExit = false; onClose() },
+            onDismiss = { confirmExit = false },
+            dismiss = "Seguir ordenando",
         )
     }
 }

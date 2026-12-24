@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +71,6 @@ fun SplitScreen(library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Uni
                 isError = error != null,
                 singleLine = true,
                 enabled = !working,
-                shape = ButtonShape,
                 trailingIcon = { ClearButton(state.ranges, "Borrar rangos") { state.ranges = "" } },
                 modifier = Modifier.fillMaxWidth().testTag("campo_rangos"),
             )
@@ -88,7 +90,7 @@ fun SplitScreen(library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Uni
                 },
                 singleLine = true,
                 enabled = !working,
-                shape = ButtonShape,
+                leadingIcon = { Icon(Icons.Outlined.Edit, null, Modifier.size(20.dp)) },
                 trailingIcon = { ClearButton(state.baseName, "Borrar nombre base") { state.baseName = "" } },
                 modifier = Modifier.fillMaxWidth().testTag("campo_base"),
             )

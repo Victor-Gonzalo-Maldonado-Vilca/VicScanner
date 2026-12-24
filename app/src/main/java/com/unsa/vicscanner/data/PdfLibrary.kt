@@ -49,14 +49,20 @@ class PdfLibrary(private val context: Context) {
 
     private val reading = Mutex()
 
-    /** De una en una: si coincidieran dos lecturas, la más antigua podría borrar de la lista lo recién guardado. */
+    /**
+     * De una en una: si coincidieran dos lecturas, la más antigua podría borrar de la lista lo recién guardado.
+     * La lista cambia en el hilo de la interfaz: desde otro, podría cambiar a mitad de dibujarse y cerrar la app.
+     */
     suspend fun refresh() = withContext(Dispatchers.IO) {
         reading.withLock {
-            docs = dir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
+            val found = dir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
                 .orEmpty()
                 .sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name })
                 .map { PdfDoc(it, it.lastModified(), it.length(), PdfRender.pageCount(it)) }
-            loaded = true
+            withContext(Dispatchers.Main) {
+                docs = found
+                loaded = true
+            }
         }
     }
 

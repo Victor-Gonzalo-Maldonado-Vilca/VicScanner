@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,18 +34,13 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -58,9 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -221,7 +213,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                                 download(listOf(doc.file)) { downloading = false }
                             },
                             enabled = !downloading,
-                            modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                            modifier = Modifier.weight(1f),
                         )
                         PrimaryButton(
                             "Compartir",
@@ -316,48 +308,40 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
         var note by remember { mutableStateOf("") }
         var top by remember { mutableStateOf(true) }
         val pageNum = pageText.toIntOrNull()
-        AlertDialog(
-            onDismissRequest = { annotating = false },
-            title = { Text("Añadir una nota") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("El texto se escribe en rojo sobre la página.")
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        label = { Text("Nota") },
-                        modifier = Modifier.testTag("campo_nota"),
-                    )
-                    OutlinedTextField(
-                        value = pageText,
-                        onValueChange = { pageText = it.filter(Char::isDigit).take(4) },
-                        label = { Text("Página") },
-                        isError = pageNum == null || pageNum !in 1..pages,
-                        supportingText = { Text(if (pages == 1) "Solo hay una página" else "Un número del 1 al $pages") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.testTag("campo_pagina_nota"),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = top, onClick = { top = true }, label = { Text("Arriba") })
-                        FilterChip(selected = !top, onClick = { top = false }, label = { Text("Abajo") })
-                    }
-                }
+        AppDialog(
+            title = "Añadir una nota",
+            confirm = "Añadir nota",
+            enabled = note.isNotBlank() && pageNum != null && pageNum in 1..pages,
+            onConfirm = {
+                annotating = false
+                val p = pageNum!! - 1
+                val isTop = top
+                val text = note
+                modify("Nota añadida") { i, o -> PdfOps.annotate(i, o, p, text, isTop) }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = note.isNotBlank() && pageNum != null && pageNum in 1..pages,
-                    onClick = {
-                        annotating = false
-                        val p = pageNum!! - 1
-                        val isTop = top
-                        val text = note
-                        modify("Nota añadida") { i, o -> PdfOps.annotate(i, o, p, text, isTop) }
-                    },
-                ) { Text("Añadir nota") }
-            },
-            dismissButton = { TextButton(onClick = { annotating = false }) { Text("Cancelar") } },
-        )
+            onDismiss = { annotating = false },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("El texto se escribe en rojo sobre la página.")
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Nota") },
+                    modifier = Modifier.fillMaxWidth().testTag("campo_nota"),
+                )
+                OutlinedTextField(
+                    value = pageText,
+                    onValueChange = { pageText = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Página") },
+                    isError = pageNum == null || pageNum !in 1..pages,
+                    supportingText = { Text(if (pages == 1) "Solo hay una página" else "Un número del 1 al $pages") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().testTag("campo_pagina_nota"),
+                )
+                OptionBar(listOf("Arriba", "Abajo"), if (top) 0 else 1) { top = it == 0 }
+            }
+        }
     }
 }
 
@@ -374,23 +358,18 @@ private fun PasswordPrompt(modifier: Modifier, onSubmit: suspend (String) -> Boo
     ) {
         Icon(Icons.Outlined.Lock, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        Text("Este PDF está protegido", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        SheetTitle("Este PDF está protegido")
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        PasswordField(
             value = password,
-            onValueChange = { password = it; wrong = false },
-            label = { Text("Contraseña") },
-            singleLine = true,
+            onChange = { password = it; wrong = false },
+            help = if (wrong) "Contraseña incorrecta" else null,
             isError = wrong,
-            supportingText = { if (wrong) Text("Contraseña incorrecta") },
-            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.testTag("campo_abrir_clave"),
         )
-        Spacer(Modifier.height(8.dp))
-        Button(
-            enabled = password.isNotEmpty() && !busy,
-            shape = ButtonShape,
-            modifier = Modifier.height(50.dp),
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton(
+            "Abrir",
             onClick = {
                 scope.launch(Dispatchers.Main) {
                     busy = true
@@ -398,8 +377,9 @@ private fun PasswordPrompt(modifier: Modifier, onSubmit: suspend (String) -> Boo
                     busy = false
                 }
             },
-        ) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Abrir")
-        }
+            enabled = password.isNotEmpty() && !busy,
+            working = busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

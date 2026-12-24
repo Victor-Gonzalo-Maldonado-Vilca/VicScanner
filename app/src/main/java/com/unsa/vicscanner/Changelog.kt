@@ -17,6 +17,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,6 +36,13 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("2.3", "Un mismo diseño en toda la app", listOf(
+        "Icono nuevo, con los colores de la app.",
+        "La cámara y las fotos a pantalla completa usan el azul noche del tema oscuro.",
+        "Ventanas emergentes, menús, campos y botones con la misma forma en todas las pantallas.",
+        "Al abrir o unir un PDF protegido ya puedes ver la contraseña que escribes.",
+        "Los apartados y avisos se ven igual en Inicio, Funciones y Ajustes.",
+    )),
     Release("2.2", "Primero lo ves, luego lo guardas", listOf(
         "Todas las herramientas muestran el resultado antes de guardarlo: revisa las páginas y amplíalas.",
         "Tú decides: guardarlo en la app, descargarlo en el teléfono o compartirlo.",
@@ -124,15 +133,10 @@ fun ChangelogSheet(onDismiss: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Text(
-            "Novedades",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+        SheetTitle("Novedades", Modifier.padding(horizontal = 16.dp))
         LazyColumn(
             Modifier.fillMaxWidth().testTag("novedades"),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         ) {
             items(releases, key = { it.version }) { release ->
                 Column(Modifier.padding(vertical = 12.dp)) {
@@ -146,7 +150,7 @@ fun ChangelogSheet(onDismiss: () -> Unit) {
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                         )
                         Spacer(Modifier.width(12.dp))
-                        Text(release.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(release.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         if (release.version == BuildConfig.VERSION_NAME) {
                             Text("Actual", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                         }

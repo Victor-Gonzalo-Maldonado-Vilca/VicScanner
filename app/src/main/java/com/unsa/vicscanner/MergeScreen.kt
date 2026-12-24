@@ -20,15 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
@@ -187,22 +180,7 @@ fun MergeScreen(
                     OrderStrip(state.selectedPdfs, enabled = !working)
                     Spacer(Modifier.height(10.dp))
                 }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { state.customName = it },
-                    label = { Text("Nombre del nuevo PDF") },
-                    placeholder = { if (suggested.isNotEmpty()) Text(suggested, maxLines = 1) },
-                    singleLine = true,
-                    enabled = !working,
-                    shape = ButtonShape,
-                    leadingIcon = { Icon(Icons.Outlined.Edit, null, Modifier.size(20.dp)) },
-                    trailingIcon = {
-                        if (name.isNotEmpty()) IconButton(onClick = { state.customName = "" }) {
-                            Icon(Icons.Outlined.Close, "Borrar nombre", Modifier.size(20.dp))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("campo_nombre"),
-                )
+                NameField(name, suggested, enabled = !working) { state.customName = it }
                 if (!typing) {
                     Row(
                         Modifier
@@ -249,8 +227,8 @@ fun MergeScreen(
                 }
                 Text("Toca en orden para unir · mantén pulsado para ver", fontSize = 13.sp, color = muted)
             }
-            if (library.docs.isEmpty()) item {
-                Text("Aún no hay documentos en la app. Puedes importarlos del dispositivo.", color = muted)
+            if (library.loaded && library.docs.isEmpty()) item {
+                EmptyMessage(Icons.Outlined.Description, "Aún no tienes documentos", "Puedes importarlos del dispositivo.")
             }
             items(recents, key = { it.name }) { doc ->
                 PickRow(
@@ -326,53 +304,44 @@ private fun UnlockDialog(doc: PdfDoc, onUnlocked: (PdfDoc) -> Unit, onDismiss: (
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Lock, null) },
-        title = { Text("Este archivo está protegido") },
-        text = {
-            Column {
-                Text("Escribe la contraseña de \"${doc.name}\" para poder unirlo. El PDF unido no tendrá contraseña.")
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("Contraseña") },
-                    singleLine = true,
-                    isError = error != null,
-                    supportingText = { error?.let { Text(it) } },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().testTag("campo_clave_unir"),
-                )
+    AppDialog(
+        title = "Este archivo está protegido",
+        confirm = "Desbloquear",
+        enabled = password.isNotEmpty() && !busy,
+        onConfirm = {
+            scope.launch(Dispatchers.Main) {
+                busy = true
+                val out = File(Images.mergeDir(context, "abiertos"), doc.name)
+                try {
+                    val pages = withContext(Dispatchers.IO) {
+                        PdfOps.unlock(doc.file, out, password)
+                        PdfRender.pageCount(out)
+                    }
+                    require(pages > 0)
+                    onUnlocked(PdfDoc(out, doc.modified, doc.sizeBytes, pages))
+                } catch (e: InvalidPasswordException) {
+                    out.delete()
+                    error = "Contraseña incorrecta"
+                } catch (e: Exception) {
+                    out.delete()
+                    error = "No se puede leer: el archivo puede estar dañado"
+                } finally {
+                    busy = false
+                }
             }
         },
-        confirmButton = {
-            TextButton(
-                enabled = password.isNotEmpty() && !busy,
-                onClick = {
-                    scope.launch(Dispatchers.Main) {
-                        busy = true
-                        val out = File(Images.mergeDir(context, "abiertos"), doc.name)
-                        try {
-                            val pages = withContext(Dispatchers.IO) {
-                                PdfOps.unlock(doc.file, out, password)
-                                PdfRender.pageCount(out)
-                            }
-                            require(pages > 0)
-                            onUnlocked(PdfDoc(out, doc.modified, doc.sizeBytes, pages))
-                        } catch (e: InvalidPasswordException) {
-                            out.delete()
-                            error = "Contraseña incorrecta"
-                        } catch (e: Exception) {
-                            out.delete()
-                            error = "No se puede leer: el archivo puede estar dañado"
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
-            ) { Text("Desbloquear") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-    )
+        onDismiss = onDismiss,
+    ) {
+        Column {
+            Text("Escribe la contraseña de \"${doc.name}\" para poder unirlo. El PDF unido no tendrá contraseña.")
+            Spacer(Modifier.height(12.dp))
+            PasswordField(
+                value = password,
+                onChange = { password = it; error = null },
+                help = error,
+                isError = error != null,
+                modifier = Modifier.testTag("campo_clave_unir"),
+            )
+        }
+    }
 }

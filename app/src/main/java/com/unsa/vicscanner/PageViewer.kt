@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -52,6 +53,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.unsa.vicscanner.data.PdfRender
+import com.unsa.vicscanner.ui.theme.Night
+import com.unsa.vicscanner.ui.theme.Veil
 import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -77,7 +80,7 @@ fun PageViewer(file: File, pages: Int, startPage: Int, onClose: () -> Unit) {
     val pager = rememberPagerState(initialPage = startPage) { pages }
     var zoomed by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF1B242D))) {
+    Box(Modifier.fillMaxSize().background(Night)) {
         HorizontalPager(
             state = pager,
             // Con la página ampliada, el dedo la mueve en vez de pasar a la siguiente
@@ -92,7 +95,7 @@ fun PageViewer(file: File, pages: Int, startPage: Int, onClose: () -> Unit) {
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(8.dp)
-                .background(Color(0x99000000), CircleShape),
+                .background(Veil, CircleShape),
         ) {
             Icon(Icons.Outlined.Close, "Cerrar página", tint = Color.White)
         }
@@ -103,7 +106,7 @@ fun PageViewer(file: File, pages: Int, startPage: Int, onClose: () -> Unit) {
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
-                .background(Color(0x99000000), CircleShape)
+                .background(Veil, CircleShape)
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }

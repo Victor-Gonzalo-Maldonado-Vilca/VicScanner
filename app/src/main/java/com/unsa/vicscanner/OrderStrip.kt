@@ -1,6 +1,7 @@
 package com.unsa.vicscanner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
@@ -17,8 +18,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -212,16 +211,15 @@ private fun Chip(
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
     Surface(
-        shape = shape,
+        shape = CardShape,
         color = colors.primaryContainer,
         contentColor = colors.onPrimaryContainer,
         border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) colors.primary else colors.outlineVariant),
         modifier = modifier
             .width(136.dp)
             .height(48.dp)
-            .clip(shape)
+            .clip(CardShape)
             .clickable(enabled = enabled, onClickLabel = if (active) "Ocultar flechas" else "Cambiar de lugar", onClick = onClick)
             .semantics { contentDescription = "Lugar $position de $total: $name" }
             .testTag("ficha_$position"),
@@ -234,13 +232,13 @@ private fun Chip(
                 IconButton(onClick = { onMove(-1) }, enabled = enabled && position > 1) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Mover antes", Modifier.size(20.dp))
                 }
-                Number(position)
+                NumberBadge("$position", Modifier.clearAndSetSemantics { })
                 IconButton(onClick = { onMove(1) }, enabled = enabled && position < total) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Mover después", Modifier.size(20.dp))
                 }
             } else {
                 Spacer(Modifier.width(8.dp))
-                Number(position)
+                NumberBadge("$position", Modifier.clearAndSetSemantics { })
                 if (thumb != null) Box(Modifier.padding(start = 8.dp).size(width = 28.dp, height = 36.dp)) { thumb() }
                 Text(
                     name,
@@ -252,17 +250,5 @@ private fun Chip(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Number(position: Int) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier.size(24.dp).clearAndSetSemantics { },
-    ) {
-        Box(contentAlignment = Alignment.Center) { Text("$position", fontSize = 12.sp) }
     }
 }

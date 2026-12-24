@@ -4,7 +4,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 
 <p>
   <img src="docs/capturas/inicio.png" width="240" alt="Inicio con las acciones principales y mis documentos">
-  <img src="docs/capturas/funciones.png" width="240" alt="Herramientas PDF">
+  <img src="docs/capturas/funciones.png" width="240" alt="Funciones PDF">
   <img src="docs/capturas/visor.png" width="240" alt="Visor de un PDF de cuatro páginas">
 </p>
 <p>
@@ -68,7 +68,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 72 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 73 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -120,6 +120,7 @@ app/src/main/java/com/unsa/vicscanner/
 ├── OpenPdfActivity.kt   recibe los PDF de "Abrir con"
 ├── SettingsScreen.kt    ajustes
 ├── Buttons.kt           botones comunes
+├── Fields.kt            campos comunes: buscador, nombre y contraseña
 ├── Changelog.kt         novedades de cada versión
 └── data/                biblioteca, operaciones PDF y preferencias
 ```

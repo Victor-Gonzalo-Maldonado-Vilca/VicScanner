@@ -57,6 +57,7 @@ import com.unsa.vicscanner.data.PdfDoc
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.ScanQuality
+import com.unsa.vicscanner.ui.theme.Veil
 import java.io.File
 
 /** Fotos elegidas para "Imágenes a PDF", en orden. Son copias temporales. */
@@ -190,33 +191,22 @@ fun ImagesScreen(library: PdfLibrary, quality: ScanQuality, onBack: () -> Unit, 
                 )
             }
             itemsIndexed(photos, key = { _, path -> path }) { index, path ->
-                val shape = RoundedCornerShape(12.dp)
                 Box(
                     Modifier
                         .animateItem()
                         .aspectRatio(0.75f)
-                        .clip(shape)
+                        .clip(CardShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardShape),
                 ) {
                     Photo(File(path), 400, "Página ${index + 1}: ${state.name(path)}", ContentScale.Crop)
-                    Text(
-                        "${index + 1}",
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
+                    NumberBadge("${index + 1}", Modifier.align(Alignment.BottomStart).padding(6.dp))
                     IconButton(
                         onClick = { state.removePhoto(path) },
                         enabled = !working,
                         modifier = Modifier.align(Alignment.TopEnd),
                     ) {
-                        Box(Modifier.size(26.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(24.dp).background(Veil, CircleShape), contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.Close, "Quitar foto ${index + 1}", Modifier.size(16.dp), tint = Color.White)
                         }
                     }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -27,6 +29,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -46,6 +50,12 @@ import androidx.compose.ui.unit.sp
 /** Forma común de los botones de la app. */
 val ButtonShape = RoundedCornerShape(16.dp)
 
+/** Forma común de tarjetas y filas. */
+val CardShape = RoundedCornerShape(12.dp)
+
+/** Margen justo a los lados: con letra grande las palabras no se parten. */
+private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
 /** Botón principal de una pantalla. */
 @Composable
 fun PrimaryButton(
@@ -55,13 +65,21 @@ fun PrimaryButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     working: Boolean = false,
+    container: Color = MaterialTheme.colorScheme.primary,
+    content: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
-    Button(onClick = onClick, enabled = enabled, shape = ButtonShape, modifier = modifier.heightIn(min = 54.dp)) {
+    val colors = if (container == MaterialTheme.colorScheme.primary) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
+        containerColor = container,
+        contentColor = content,
+        disabledContainerColor = container.copy(alpha = container.alpha * 0.6f),
+        disabledContentColor = content.copy(alpha = 0.6f),
+    )
+    Button(onClick = onClick, enabled = enabled, shape = ButtonShape, colors = colors, contentPadding = ButtonPadding, modifier = modifier.heightIn(min = 54.dp)) {
         when {
             working -> CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
             icon != null -> Icon(icon, null, Modifier.size(22.dp))
         }
-        if (working || icon != null) Spacer(Modifier.width(10.dp))
+        if (working || icon != null) Spacer(Modifier.width(8.dp))
         Text(if (working) "Procesando…" else text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
@@ -75,7 +93,7 @@ fun SecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    OutlinedButton(onClick = onClick, enabled = enabled, shape = ButtonShape, modifier = modifier.heightIn(min = 50.dp)) {
+    OutlinedButton(onClick = onClick, enabled = enabled, shape = ButtonShape, contentPadding = ButtonPadding, modifier = modifier.heightIn(min = 54.dp)) {
         Icon(icon, null, Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -89,8 +107,8 @@ fun DashedButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier:
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.heightIn(min = 50.dp).drawBehind {
+        shape = CardShape,
+        modifier = modifier.heightIn(min = 54.dp).drawBehind {
             val stroke = 1.dp.toPx()
             val dash = 5.dp.toPx()
             drawRoundRect(
@@ -149,7 +167,7 @@ fun OptionBar(labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit)
             Surface(
                 selected = selected,
                 onClick = { onSelect(i) },
-                shape = RoundedCornerShape(12.dp),
+                shape = CardShape,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp).fillMaxHeight(),

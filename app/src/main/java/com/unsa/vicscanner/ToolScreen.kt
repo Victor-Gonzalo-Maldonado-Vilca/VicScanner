@@ -9,12 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,9 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
@@ -198,7 +189,6 @@ private fun RotateOptions(state: ToolState) {
         isError = error != null,
         singleLine = true,
         enabled = !state.working,
-        shape = ButtonShape,
         trailingIcon = { ClearButton(state.pagesText, "Borrar páginas") { state.pagesText = "" } },
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("campo_paginas"),
     )
@@ -206,41 +196,25 @@ private fun RotateOptions(state: ToolState) {
 
 @Composable
 private fun PasswordFields(state: ToolState) {
-    var visible by remember { mutableStateOf(false) }
-    val transformation = if (visible) VisualTransformation.None else PasswordVisualTransformation()
-    val keyboard = KeyboardOptions(keyboardType = KeyboardType.Password)
-    OutlinedTextField(
+    val visible = remember { mutableStateOf(false) }
+    PasswordField(
         value = state.password,
-        onValueChange = { state.password = it },
-        label = { Text("Contraseña") },
-        supportingText = { Text(state.passwordError ?: "Guárdala bien: sin ella no se puede abrir.") },
+        onChange = { state.password = it },
+        help = state.passwordError ?: "Guárdala bien: sin ella no se puede abrir.",
         isError = state.passwordError != null,
-        singleLine = true,
         enabled = !state.working,
-        shape = ButtonShape,
-        visualTransformation = transformation,
-        keyboardOptions = keyboard,
-        trailingIcon = {
-            IconButton(onClick = { visible = !visible }) {
-                Icon(
-                    if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    if (visible) "Ocultar contraseña" else "Mostrar contraseña",
-                )
-            }
-        },
-        modifier = Modifier.fillMaxWidth().testTag("campo_clave"),
+        visible = visible,
+        modifier = Modifier.testTag("campo_clave"),
     )
-    OutlinedTextField(
+    PasswordField(
         value = state.repeated,
-        onValueChange = { state.repeated = it },
-        label = { Text("Repite la contraseña") },
-        supportingText = state.repeatError?.let { { Text(it) } },
+        onChange = { state.repeated = it },
+        label = "Repite la contraseña",
+        help = state.repeatError,
         isError = state.repeatError != null,
-        singleLine = true,
         enabled = !state.working,
-        shape = ButtonShape,
-        visualTransformation = transformation,
-        keyboardOptions = keyboard,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("campo_clave_repetida"),
+        visible = visible,
+        toggle = false,
+        modifier = Modifier.padding(bottom = 6.dp).testTag("campo_clave_repetida"),
     )
 }

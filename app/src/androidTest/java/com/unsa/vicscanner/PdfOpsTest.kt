@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.cos.COSArray
@@ -11,14 +13,15 @@ import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
-import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
 import com.unsa.vicscanner.data.SignatureImage
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +31,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /** Pruebas de cada operación de PDF, ejecutadas en el dispositivo. */
 @RunWith(AndroidJUnit4::class)
@@ -313,6 +315,23 @@ class PdfOpsTest {
         PdfOps.inPlace(a) { i, o -> PdfOps.deletePages(i, o, setOf(1)) }
         assertEquals(2, PdfOps.pageCount(a))
         assertFalse(File(dir, "a.pdf.tmp").exists())
+    }
+
+    /** Si la lista cambia desde otro hilo mientras se dibuja, la app se cierra. */
+    @Test
+    fun biblioteca_avisa_a_la_interfaz_en_su_hilo(): Unit = runBlocking {
+        val lib = PdfLibrary(context)
+        val threads = mutableListOf<Boolean>()
+        val observer = Snapshot.registerGlobalWriteObserver {
+            synchronized(threads) { threads += Looper.myLooper() == Looper.getMainLooper() }
+        }
+        try {
+            lib.refresh()
+        } finally {
+            observer.dispose()
+        }
+        assertTrue("la lista se actualizó", lib.loaded && threads.isNotEmpty())
+        assertTrue("siempre en el hilo de la interfaz", threads.all { it })
     }
 
     @Test

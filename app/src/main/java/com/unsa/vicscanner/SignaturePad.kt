@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,9 +42,9 @@ fun SignaturePad(strokes: SnapshotStateList<List<Offset>>, modifier: Modifier = 
         modifier
             .fillMaxWidth()
             .height(180.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CardShape)
             .background(Color.White)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, CardShape)
             .testTag("firma")
             .pointerInput(Unit) {
                 detectDragGestures(
@@ -55,7 +57,7 @@ fun SignaturePad(strokes: SnapshotStateList<List<Offset>>, modifier: Modifier = 
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (strokes.isEmpty()) Text("Dibuja tu firma aquí", color = Color(0xFF8A99A8))
+        if (strokes.isEmpty()) Text("Dibuja tu firma aquí", color = Color(0xFF55637A))
         Canvas(Modifier.fillMaxSize()) {
             strokes.forEach { points ->
                 if (points.size > 1) {

@@ -13,9 +13,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Apartados de la pestaña "Funciones". */
 enum class ToolGroup(val label: String) {
-    ORGANIZE("ORGANIZACIÓN"),
-    TOOLS("HERRAMIENTAS"),
-    SECURITY("SEGURIDAD"),
+    ORGANIZE("Organización"),
+    TOOLS("Herramientas"),
+    SECURITY("Seguridad"),
 }
 
 /** Herramientas de la pestaña "Funciones PDF". */

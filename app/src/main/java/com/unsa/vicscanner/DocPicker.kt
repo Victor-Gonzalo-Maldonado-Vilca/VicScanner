@@ -1,33 +1,30 @@
 package com.unsa.vicscanner
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -73,23 +70,15 @@ fun AllDocsSheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(horizontal = 16.dp)) {
-            Text("Mis documentos", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Buscar por nombre") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                singleLine = true,
-                shape = ButtonShape,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("buscar_todos"),
-            )
+            SheetTitle("Mis documentos")
+            SearchField(query, { query = it }, Modifier.padding(vertical = 12.dp).testTag("buscar_todos"))
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().testTag("todos"),
                 contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (found.isEmpty()) item {
-                    Text("No hay archivos que coincidan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    EmptyMessage(Icons.Outlined.SearchOff, "No hay archivos que coincidan.", "Prueba con otra parte del nombre.")
                 }
                 items(found, key = { it.name }) { doc ->
                     PickRow(
@@ -125,15 +114,14 @@ fun AddedRow(
 ) {
     val isSelected = order > 0
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(10.dp)
     var preview by remember { mutableStateOf(false) }
     Surface(
-        shape = shape,
+        shape = CardShape,
         color = if (isSelected) colors.primaryContainer else colors.surface,
-        border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+        border = if (isSelected) BorderStroke(1.5.dp, colors.primary) else BorderStroke(1.dp, colors.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
+            .clip(CardShape)
             .combinedClickable(
                 enabled = enabled,
                 onLongClickLabel = "Vista previa",
@@ -143,15 +131,7 @@ fun AddedRow(
             .semantics { selected = isSelected },
     ) {
         Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (isSelected) {
-                Surface(shape = CircleShape, color = colors.primary, modifier = Modifier.size(22.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(if (showOrder) "$order" else "✓", color = colors.onPrimary, fontSize = 12.sp)
-                    }
-                }
-            } else {
-                Box(Modifier.size(22.dp).padding(1.dp).border(1.5.dp, colors.outline, CircleShape))
-            }
+            SelectMark(order, showOrder)
             Text(
                 doc.name,
                 fontSize = 14.sp,
@@ -187,15 +167,14 @@ fun PickRow(
     val fade = Modifier.alpha(if (blocked != null) 0.5f else 1f)
     val isSelected = order > 0
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
     var preview by remember { mutableStateOf(false) }
     Surface(
-        shape = shape,
+        shape = CardShape,
         color = if (isSelected) colors.primaryContainer else colors.surface,
         border = if (isSelected) BorderStroke(1.5.dp, colors.primary) else BorderStroke(1.dp, colors.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
+            .clip(CardShape)
             .combinedClickable(
                 enabled = enabled,
                 onLongClickLabel = "Vista previa",
@@ -220,15 +199,7 @@ fun PickRow(
                     color = if (blocked != null) colors.error else colors.onSurfaceVariant,
                 )
             }
-            if (isSelected) {
-                Surface(shape = CircleShape, color = colors.primary, modifier = Modifier.size(26.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(if (showOrder) "$order" else "✓", color = colors.onPrimary, fontSize = 13.sp)
-                    }
-                }
-            } else if (selectable && enabled && blocked == null) {
-                Box(Modifier.size(26.dp).padding(2.dp).border(1.5.dp, colors.outline, CircleShape))
-            }
+            if (isSelected || (selectable && enabled && blocked == null)) SelectMark(order, showOrder)
         }
     }
     if (preview) DocPreview(doc, isSelected, onToggle = onClick, onDismiss = { preview = false })
