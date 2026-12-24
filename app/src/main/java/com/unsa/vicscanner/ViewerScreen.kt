@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -225,7 +227,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     ) { inner ->
         if (needsPassword) {
             PasswordPrompt(
-                modifier = Modifier.fillMaxSize().padding(inner),
+                modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(inner).imePadding(),
                 onSubmit = { password ->
                     val out = File(PdfLibrary.unlockedDir(context), doc.name)
                     try {

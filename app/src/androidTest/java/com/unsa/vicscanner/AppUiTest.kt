@@ -3,12 +3,15 @@ package com.unsa.vicscanner
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -34,9 +37,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.unsa.vicscanner.data.CameraPhotos
+import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
+import com.unsa.vicscanner.data.ScanQuality
+import com.unsa.vicscanner.data.formatSize
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,7 +105,20 @@ class AppUiTest {
         rule.onNodeWithTag("aplicar").assertIsDisplayed()
     }
 
-    private fun apply() = rule.onNodeWithTag("aplicar").performClick()
+    /** Pulsa el botón principal cuando deja de moverse: al escribir, sube con el teclado. */
+    private fun apply() {
+        val button = rule.onNodeWithTag("aplicar")
+        var last = button.fetchSemanticsNode().boundsInRoot
+        var still = 0
+        rule.waitUntil(10_000) {
+            Thread.sleep(100)
+            val now = button.fetchSemanticsNode().boundsInRoot
+            still = if (now == last) still + 1 else 0
+            last = now
+            still >= 6
+        }
+        button.performClick()
+    }
 
     /* ---------- Inicio ---------- */
 
@@ -331,6 +351,40 @@ class AppUiTest {
         val t = text("Notas_unido.pdf")
         assertTrue(t.indexOf("NOTAS pagina 1") in 0 until t.indexOf("INFORME pagina 1"))
         assertEquals("los originales no cambian", 3, pages("Informe.pdf"))
+    }
+
+    @Test
+    fun unir_numera_y_resume_lo_elegido() {
+        openTool("Unir PDF")
+        fun number(name: String, n: Int) = rule.onNode(hasText(name) and hasText("$n")).assertIsSelected()
+        fun kb(vararg names: String) = formatSize(names.sumOf { file(it).length() })
+        rule.onNodeWithText("Notas.pdf").performClick()
+        rule.onNodeWithText("Informe.pdf").performClick()
+        rule.onNodeWithText("Fotos.pdf").performClick()
+        number("Notas.pdf", 1); number("Informe.pdf", 2); number("Fotos.pdf", 3)
+        waitText("Unir (3 PDFs · ${kb("Notas.pdf", "Informe.pdf", "Fotos.pdf")})")
+        rule.onNodeWithText("Notas.pdf").performClick() // al desmarcar, los demás se recalculan
+        rule.onNodeWithText("Notas.pdf").assertIsNotSelected()
+        number("Informe.pdf", 1); number("Fotos.pdf", 2)
+        waitText("Unir (2 PDFs · ${kb("Informe.pdf", "Fotos.pdf")})")
+        rule.onNodeWithText("Fotos.pdf").performClick()
+        waitText("Unir")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+    }
+
+    @Test
+    fun foto_importada_se_convierte_en_una_pagina_para_unir(): Unit = runBlocking {
+        val jpg = File(context.cacheDir, "pruebas/Recibo.jpg").apply { parentFile!!.mkdirs() }
+        jpg.outputStream().use { TestPdfs.photo(900, 1200, 1).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", jpg)
+        val a = Images.toPdfPage(context, uri, ScanQuality.entries.first())
+        val b = Images.toPdfPage(context, uri, ScanQuality.entries.first())
+        assertEquals(listOf("Recibo.jpg", "Recibo (2).jpg"), listOf(a.name, b.name))
+        val out = file("Mezcla.pdf")
+        PdfOps.merge(listOf(a.file, file("Informe.pdf"), b.file), out)
+        assertEquals(5, PdfOps.pageCount(out))
+        assertEquals("la foto no se guarda en la biblioteca", 4, docs.listFiles()!!.size)
+        listOf(a, b).forEach { it.file.delete() }
     }
 
     @Test

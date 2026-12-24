@@ -34,6 +34,12 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("1.6", "Aspecto más sobrio y Unir mejorado", listOf(
+        "Nuevos colores en claro y oscuro, y Funciones agrupadas por apartados.",
+        "Unir PDF: puedes importar PDF y fotos a la vez, y el botón resume cuántos archivos y cuánto pesan.",
+        "Los documentos elegidos se marcan con borde azul y su número de orden.",
+        "El teclado ya no tapa los campos ni los botones de las herramientas.",
+    )),
     Release("1.5", "Fotos a salvo y listas cortas", listOf(
         "Las fotos de la cámara ya no se pierden al cambiar de pestaña ni al cerrar la app.",
         "Las herramientas muestran solo tus 5 PDF más recientes; Ver todos abre la lista completa con buscador.",

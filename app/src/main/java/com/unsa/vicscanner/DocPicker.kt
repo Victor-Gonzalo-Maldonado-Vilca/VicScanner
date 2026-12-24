@@ -1,6 +1,6 @@
 package com.unsa.vicscanner
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -112,7 +112,12 @@ fun PickRow(doc: PdfDoc, order: Int, showOrder: Boolean, enabled: Boolean, onCli
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick),
+        border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        selected = isSelected,
+        enabled = enabled,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PdfThumb(doc.file, 0, 120, Modifier.size(width = 36.dp, height = 46.dp), locked = doc.locked, corner = 4.dp)

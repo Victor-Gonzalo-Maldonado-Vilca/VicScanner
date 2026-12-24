@@ -3,6 +3,7 @@ package com.unsa.vicscanner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +13,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -26,8 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +39,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +66,7 @@ import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.Place
 import com.unsa.vicscanner.data.ScanQuality
+import com.unsa.vicscanner.data.formatSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,50 +75,64 @@ import java.io.File
 /* ---------- Pestaña "Funciones PDF" ---------- */
 @Composable
 fun ToolsScreen(padding: PaddingValues, onTool: (Tool) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-        Text(
-            "Herramientas PDF",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
-        ) {
-            items(Tool.entries) { tool ->
-                Card(
-                    onClick = { onTool(tool) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) { Icon(tool.icon, null, Modifier.size(26.dp)) }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text(tool.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            tool.summary,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize().padding(padding),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                Text("Herramientas PDF", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("Gestión y edición local de documentos", fontSize = 14.sp, color = muted)
             }
+        }
+        ToolGroup.entries.forEach { group ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    group.label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                    color = muted,
+                    modifier = Modifier.padding(top = 6.dp).semantics { heading() },
+                )
+            }
+            items(Tool.entries.filter { it.group == group }) { tool -> ToolCard(tool) { onTool(tool) } }
+        }
+    }
+}
+
+@Composable
+private fun ToolCard(tool: Tool, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) { Icon(tool.icon, null, Modifier.size(22.dp)) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(tool.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                tool.summary,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -150,6 +170,9 @@ fun ToolScreen(
     var place by remember { mutableStateOf(Place.BOTTOM_RIGHT) }
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     val images = remember { mutableStateListOf<File>() }
+    // Fotos añadidas al unir: solo existen mientras se está en esta pantalla, no se guardan en la biblioteca
+    val photos = remember { mutableStateListOf<PdfDoc>() }
+    DisposableEffect(Unit) { onDispose { if (!working) photos.forEach { it.file.delete() } } }
     var showAll by remember { mutableStateOf(false) }
     var outName by remember { mutableStateOf("") }
 
@@ -164,14 +187,24 @@ fun ToolScreen(
 
     val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch(Dispatchers.Main) {
-            for (uri in uris) {
-                try {
-                    val file = library.importUri(uri)
-                    library.refresh()
-                    if (file.name !in selected) select(file.name)
-                } catch (e: Exception) {
-                    context.toast("No se pudo importar: ${e.message}")
+            working = true
+            try {
+                for (uri in uris) {
+                    try {
+                        val name = if (multi && context.contentResolver.getType(uri)?.startsWith("image/") == true) {
+                            val photo = Images.toPdfPage(context, uri, quality)
+                            photos.add(photo)
+                            photo.name
+                        } else {
+                            library.importUri(uri).name.also { library.refresh() }
+                        }
+                        if (name !in selected) select(name)
+                    } catch (e: Exception) {
+                        context.toast("No se pudo importar: ${e.message}")
+                    }
                 }
+            } finally {
+                working = false
             }
         }
     }
@@ -180,10 +213,11 @@ fun ToolScreen(
     }
 
     val usable: (PdfDoc) -> Boolean = { !it.locked || tool == Tool.VIEW }
-    val docsByName = library.docs.associateBy { it.name }
+    val allDocs = photos + library.docs
+    val docsByName = allDocs.associateBy { it.name }
     val chosen = selected.mapNotNull { docsByName[it] }
     val first = chosen.firstOrNull()
-    val quick = quickDocs(library.docs, selected, usable)
+    val quick = photos + quickDocs(library.docs, selected, usable)
     val pageNum = pageText.toIntOrNull()
     val ready = !working && when (tool) {
         Tool.MERGE -> chosen.size >= 2
@@ -202,9 +236,9 @@ fun ToolScreen(
                     when (tool) {
                         Tool.VIEW -> listOf(first!!.file)
                         Tool.MERGE -> {
-                            val out = library.newFile(outName.ifBlank { chosen[0].baseName + "_unido" })
+                            val out = library.newFile(outName.ifBlank { chosen[0].file.nameWithoutExtension + "_unido" })
                             PdfOps.merge(chosen.map { it.file }, out)
-                            message = "Se unieron ${chosen.size} PDF"
+                            message = "Se unieron ${chosen.size} documentos"
                             listOf(out)
                         }
                         Tool.SPLIT -> {
@@ -271,19 +305,28 @@ fun ToolScreen(
         }
     }
 
+    // Al unir, el botón resume lo elegido
+    val action = if (multi && chosen.size >= 2) {
+        val photosOnly = chosen.all { it in photos }
+        val kind = if (photosOnly) "fotos" else if (chosen.any { it in photos }) "archivos" else "PDFs"
+        "${tool.action} (${chosen.size} $kind · ${formatSize(chosen.sumOf { it.sizeBytes })})"
+    } else tool.action
+
     Scaffold(
+        modifier = Modifier.imePadding(), // el teclado no tapa ni los campos ni el botón
         topBar = {
             TopAppBar(
                 title = { Text(tool.title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Atrás") }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
         bottomBar = {
             BottomPanel {
                 PrimaryButton(
-                    text = tool.action,
+                    text = action,
                     icon = tool.icon,
                     onClick = { run() },
                     enabled = ready,
@@ -322,12 +365,12 @@ fun ToolScreen(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
-                        if (library.docs.size > quick.size) {
-                            TextButton(onClick = { showAll = true }) { Text("Ver todos (${library.docs.size})") }
+                        if (allDocs.size > quick.size) {
+                            TextButton(onClick = { showAll = true }) { Text("Ver todos (${allDocs.size})") }
                         }
                     }
                 }
-                if (library.docs.isEmpty()) {
+                if (allDocs.isEmpty()) {
                     item {
                         Text(
                             "No hay documentos en la app. Importa uno del dispositivo.",
@@ -347,9 +390,11 @@ fun ToolScreen(
                 item {
                     Spacer(Modifier.height(4.dp))
                     SecondaryButton(
-                        "Importar del dispositivo",
+                        if (multi) "Importar PDF o fotos" else "Importar del dispositivo",
                         Icons.Outlined.FileOpen,
-                        onClick = { importPdf.launch(arrayOf("application/pdf")) },
+                        onClick = {
+                            importPdf.launch(if (multi) arrayOf("application/pdf", "image/*") else arrayOf("application/pdf"))
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -438,7 +483,7 @@ fun ToolScreen(
 
     if (showAll) {
         AllDocsSheet(
-            docs = library.docs,
+            docs = allDocs,
             selected = selected,
             multi = multi,
             usable = usable,

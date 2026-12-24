@@ -15,7 +15,7 @@ object Images {
 
     /** Borra las imágenes temporales que quedaron de una sesión anterior. */
     fun clearTemp(context: Context) {
-        capturesDir(context).listFiles()?.forEach { it.delete() }
+        capturesDir(context).listFiles()?.forEach { it.deleteRecursively() }
     }
 
     fun newCaptureFile(context: Context): File =
@@ -34,6 +34,26 @@ object Images {
                 null
             }
         }
+    }
+
+    /** Convierte una foto en un PDF temporal de una página, que conserva el nombre de la foto ("IMG_1.jpg"). */
+    suspend fun toPdfPage(context: Context, uri: Uri, quality: ScanQuality): PdfDoc = withContext(Dispatchers.IO) {
+        val image = copyToCache(context, listOf(uri)).firstOrNull() ?: throw IllegalArgumentException("no se pudo leer la foto")
+        val dir = File(capturesDir(context), "unir").apply { mkdirs() }
+        val original = File(PdfLibrary.cleanName(PdfLibrary.displayName(context, uri) ?: "").ifBlank { "Foto.jpg" })
+        val ext = original.extension.ifBlank { "jpg" }
+        var out = File(dir, "${original.nameWithoutExtension}.$ext")
+        var n = 2
+        while (out.exists()) out = File(dir, "${original.nameWithoutExtension} (${n++}).$ext")
+        try {
+            PdfOps.imagesToPdf(1, out, quality.jpeg) { decode(image, quality.maxDim) }
+        } catch (e: Exception) {
+            out.delete()
+            throw e
+        } finally {
+            image.delete()
+        }
+        PdfDoc(out, out.lastModified(), out.length(), 1)
     }
 
     /** Carga la imagen reducida (lado mayor <= maxDim) y ya girada según su EXIF. */

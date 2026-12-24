@@ -14,6 +14,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 </p>
 <p>
   <img src="docs/capturas/ordenar.png" width="240" alt="Ordenar las páginas arrastrándolas">
+  <img src="docs/capturas/unir.png" width="240" alt="Unir PDF con el orden y el tamaño total">
 </p>
 
 ## Funciones
@@ -24,7 +25,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 - Convertir imágenes de la galería
 
 **Herramientas**
-- Unir varios PDF en el orden que elijas
+- Unir varios PDF y fotos en el orden que elijas
 - Dividir por rangos (`1-3, 4-6, 7`) o en páginas sueltas
 - Comprimir (las páginas pasan a ser imágenes, así que el texto deja de ser seleccionable)
 - Firmar dibujando con el dedo
@@ -65,7 +66,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 46 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 48 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest

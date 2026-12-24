@@ -25,11 +25,13 @@ data class PdfDoc(
     val locked: Boolean get() = pages < 0
     val date: String get() = SimpleDateFormat("d MMM yyyy", Locale.forLanguageTag("es")).format(Date(modified))
     val size: String
-        get() = when {
-            sizeBytes >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", sizeBytes / 1048576.0)
-            sizeBytes >= 1024 -> "${sizeBytes / 1024} KB"
-            else -> "$sizeBytes B"
-        }
+        get() = formatSize(sizeBytes)
+}
+
+fun formatSize(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+    bytes >= 1024 -> "${bytes / 1024} KB"
+    else -> "$bytes B"
 }
 
 /** Biblioteca de PDFs: se guardan en el almacenamiento privado de la app (files/docs). */
@@ -124,12 +126,14 @@ class PdfLibrary(private val context: Context) {
         }
     }
 
-    private fun displayName(uri: Uri): String? =
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        }
+    private fun displayName(uri: Uri): String? = displayName(context, uri)
 
     companion object {
+        fun displayName(context: Context, uri: Uri): String? =
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+
         /** Copias temporales sin contraseña de los PDF protegidos; solo existen mientras se ven. */
         fun unlockedDir(context: Context): File = File(context.cacheDir, "abiertos").apply { mkdirs() }
 

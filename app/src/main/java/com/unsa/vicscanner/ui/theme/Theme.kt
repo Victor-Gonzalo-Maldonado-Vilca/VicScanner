@@ -7,58 +7,58 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Paleta "Stormy morning"
-val Slate = Color(0xFF6A89A7)
-val Mist = Color(0xFFBDDDFC)
-val Sky = Color(0xFF88BDF2)
-val Night = Color(0xFF2B3E50)
-val Blue = Color(0xFF1976D2)
-val Ink = Color(0xFF1B2A3A)
+// Paleta sobria: azul de acento sobre grises azulados
+val Sky = Color(0xFF93C5FD)
+val Night = Color(0xFF172238)
+private val Blue = Color(0xFF2563EB)
+private val Ink = Color(0xFF0F172A)
 
 private val LightColors = lightColorScheme(
     primary = Blue,
     onPrimary = Color.White,
-    primaryContainer = Mist,
+    primaryContainer = Color(0xFFDFEAFE),
     onPrimaryContainer = Ink,
-    secondary = Slate,
+    secondary = Color(0xFF55637A),
     onSecondary = Color.White,
-    secondaryContainer = Mist,
+    secondaryContainer = Color(0xFFDFEAFE),
     onSecondaryContainer = Ink,
-    background = Color.White,
+    background = Color(0xFFF8F9FB),
     onBackground = Ink,
     surface = Color.White,
     onSurface = Ink,
-    surfaceVariant = Color(0xFFEBEEF2),
-    onSurfaceVariant = Color(0xFF55687B),
+    surfaceVariant = Color(0xFFEDF0F5),
+    onSurfaceVariant = Color(0xFF55637A),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF7F9FB),
-    surfaceContainer = Color(0xFFF3F6F9),
-    surfaceContainerHigh = Color(0xFFEDF1F5),
-    surfaceContainerHighest = Color(0xFFE6EBF0),
-    outline = Slate,
+    surfaceContainerLow = Color(0xFFF8F9FB),
+    surfaceContainer = Color(0xFFF4F6F9),
+    surfaceContainerHigh = Color(0xFFEFF2F6),
+    surfaceContainerHighest = Color(0xFFE7EBF1),
+    outline = Color(0xFF7A879B),
+    outlineVariant = Color(0xFFDDE3EC),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF64B5F6),
-    onPrimary = Color(0xFF0D1B2A),
-    primaryContainer = Night,
-    onPrimaryContainer = Mist,
-    secondary = Slate,
-    onSecondary = Color.White,
-    secondaryContainer = Night,
-    onSecondaryContainer = Mist,
-    background = Color(0xFF151D26),
-    onBackground = Color(0xFFE6EDF4),
-    surface = Color(0xFF1E2833),
-    onSurface = Color(0xFFE6EDF4),
-    surfaceVariant = Color(0xFF2A3947),
-    onSurfaceVariant = Color(0xFFA9BACB),
-    surfaceContainerLowest = Color(0xFF111820),
-    surfaceContainerLow = Color(0xFF1A232D),
-    surfaceContainer = Color(0xFF1E2833),
-    surfaceContainerHigh = Color(0xFF26323F),
-    surfaceContainerHighest = Color(0xFF2F3D4B),
-    outline = Slate,
+    primary = Color(0xFF60A5FA),
+    onPrimary = Color(0xFF0A101D),
+    primaryContainer = Color(0xFF1B2C4D),
+    onPrimaryContainer = Color(0xFFDCE8FC),
+    secondary = Color(0xFF9AA8BD),
+    onSecondary = Color(0xFF0A101D),
+    secondaryContainer = Color(0xFF1B2C4D),
+    onSecondaryContainer = Color(0xFFDCE8FC),
+    background = Color(0xFF0A101D),
+    onBackground = Color(0xFFE8EDF5),
+    surface = Color(0xFF121A2B),
+    onSurface = Color(0xFFE8EDF5),
+    surfaceVariant = Color(0xFF1C2639),
+    onSurfaceVariant = Color(0xFF9FADC2),
+    surfaceContainerLowest = Color(0xFF070C16),
+    surfaceContainerLow = Color(0xFF0F1626),
+    surfaceContainer = Color(0xFF121A2B),
+    surfaceContainerHigh = Color(0xFF182236),
+    surfaceContainerHighest = Color(0xFF202C42),
+    outline = Color(0xFF6B7A92),
+    outlineVariant = Color(0xFF26324A),
 )
 
 @Composable
