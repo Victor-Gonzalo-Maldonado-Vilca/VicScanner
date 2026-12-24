@@ -1,6 +1,9 @@
 package com.unsa.vicscanner
 
 import android.Manifest
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -389,6 +392,118 @@ class AppUiTest {
         strip.performTouchInput { up() }
         rule.mainClock.autoAdvance = true
         rule.waitUntil(5_000) { chips(2) == listOf("Notas.pdf", "Informe.pdf") }
+    }
+
+    /** Responde al selector de archivos del sistema con estos archivos, como si se hubieran elegido ahí. */
+    private fun importing(vararg files: File, action: () -> Unit) {
+        val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+        val data = Intent().apply {
+            clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        }
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                if (intent.action == Intent.ACTION_OPEN_DOCUMENT) Instrumentation.ActivityResult(Activity.RESULT_OK, data) else null
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.addMonitor(monitor)
+        try {
+            action()
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    private fun outside(name: String) = File(context.cacheDir, "pruebas/$name").apply { parentFile!!.mkdirs() }
+
+    private fun tapImport() {
+        rule.onNodeWithTag("lista_unir").performScrollToNode(hasText("Importar PDF o fotos"))
+        rule.onNodeWithText("Importar PDF o fotos").performClick()
+    }
+
+    private fun imported() = Images.mergeDir(context, "importados").listFiles()!!.map { it.name }.sorted()
+
+    @Test
+    fun unir_importados_van_aparte_y_recientes_no_crece() {
+        manyDocs()
+        val extra = (1..3).map { TestPdfs.make(outside("Extra $it.pdf"), it, "EXTRA$it") }
+        val same = TestPdfs.make(outside("Doc 12.pdf"), 2, "OTRO") // se llama igual que uno de la app
+        val photo = outside("Recibo.jpg").apply {
+            outputStream().use { TestPdfs.photo(900, 1200, 1).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        }
+        openTool("Unir PDF")
+        rule.onNodeWithText("Doc 11.pdf").performClick()
+        importing(extra[0], extra[1], photo) { tapImport(); waitText("Añadidos (3)") }
+        importing(extra[2], same) { tapImport(); waitText("Añadidos (5)") }
+        rule.waitUntil(10_000) { !exists("Procesando", substring = true) }
+        assertEquals("la biblioteca no cambia", 15, docs.listFiles()!!.size)
+
+        rule.onNodeWithTag("lista_unir").performScrollToNode(hasText("Recientes", substring = true))
+        rule.onNodeWithText("Recientes (5)").assertIsDisplayed()
+        rule.onNodeWithText("Ver todos (15)").assertIsDisplayed()
+        rule.onNodeWithTag("lista_unir").performScrollToNode(hasTestTag("anadidos"))
+        rule.onNode(hasText("Extra 1.pdf") and hasText("2")).assertIsSelected()
+        rule.onNode(hasText("Extra 2.pdf") and hasText("3")).assertIsSelected()
+        rule.onNode(hasText("Recibo.jpg") and hasText("4")).assertIsSelected()
+        waitText("Unir 6 archivos", substring = true)
+
+        // Quitar uno renumera los demás y borra solo su copia temporal
+        rule.onNodeWithTag("lista_unir").performScrollToNode(hasText("Importar PDF o fotos"))
+        rule.onNodeWithContentDescription("Quitar Extra 2.pdf").performClick()
+        waitText("Añadidos (4)")
+        assertEquals(listOf("Doc 12 (2).pdf", "Extra 1.pdf", "Extra 3.pdf"), imported())
+        assertTrue("el original sigue en su sitio", extra[1].exists())
+        rule.onNode(hasText("Recibo.jpg") and hasText("3")).assertIsSelected()
+        rule.onNode(hasText("Doc 12 (2).pdf") and hasText("5")).assertIsSelected()
+
+        rule.onNodeWithTag("campo_nombre").performTextReplacement("Mezcla")
+        applyMerge()
+        waitText("Mezcla.pdf")
+        assertEquals("1 + 1 + foto + 3 + 2", 8, pages("Mezcla.pdf"))
+        val t = text("Mezcla.pdf")
+        val order = listOf("DOC11 pagina 1", "EXTRA1 pagina 1", "EXTRA3 pagina 3", "OTRO pagina 2").map { t.indexOf(it) }
+        assertTrue("$order", order.all { it >= 0 } && order == order.sorted())
+        assertFalse(t.contains("EXTRA2"))
+        assertEquals("solo se guarda el unido", 16, docs.listFiles()!!.size)
+        rule.waitUntil(5_000) { imported().isEmpty() }
+    }
+
+    @Test
+    fun unir_conserva_lo_elegido_al_recrear_la_pantalla() {
+        val extra = TestPdfs.make(outside("Extra.pdf"), 2, "EXTRA")
+        openTool("Unir PDF")
+        rule.onNodeWithText("Notas.pdf").performClick()
+        importing(extra) { tapImport(); waitText("Añadidos (1)") }
+        rule.onNodeWithTag("campo_nombre").performTextReplacement("Girado")
+        scenario.recreate() // lo mismo que hace Android al girar o cambiar de tema
+        waitText("Unir 2 PDFs", substring = true)
+        rule.waitUntil(5_000) { chips(2) == listOf("Notas.pdf", "Extra.pdf") }
+        applyMerge()
+        waitText("Girado.pdf")
+        assertTrue(text("Girado.pdf").contains("EXTRA pagina 2"))
+        rule.waitUntil(5_000) { imported().isEmpty() }
+    }
+
+    @Test
+    fun unir_importa_protegidos_uno_por_uno_y_descarta_danados() {
+        val plain = TestPdfs.make(outside("base.pdf"), 1, "BASE")
+        val a = outside("Clave A.pdf").also { PdfOps.protect(plain, it, "aaaa") }
+        val b = outside("Clave B.pdf").also { PdfOps.protect(plain, it, "bbbb") }
+        val bad = outside("Roto.pdf").apply { writeText("%PDF-1.4 no es un PDF") }
+        openTool("Unir PDF")
+        importing(a, bad, b) { tapImport(); waitText("Este archivo está protegido") }
+        waitText("Clave A.pdf", substring = true)
+        rule.onNodeWithTag("campo_clave_unir").performTextInput("aaaa")
+        rule.onNodeWithText("Desbloquear").performClick()
+        rule.waitUntil(10_000) { exists("contraseña de \"Clave B.pdf\"", substring = true) }
+        rule.onNodeWithTag("campo_clave_unir").performTextInput("bbbb")
+        rule.onNodeWithText("Desbloquear").performClick()
+        rule.waitUntil(10_000) { !exists("Este archivo está protegido") }
+        rule.onNodeWithTag("lista_unir").performScrollToNode(hasText("Importar PDF o fotos"))
+        waitText("Añadidos (2)")
+        assertFalse("el dañado no se queda", exists("Roto.pdf"))
+        applyMerge()
+        waitText("1 de 2")
+        assertEquals(2, pages("Clave A_unido.pdf"))
     }
 
     @Test

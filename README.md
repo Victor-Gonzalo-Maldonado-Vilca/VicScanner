@@ -66,7 +66,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 53 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 56 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -97,6 +97,7 @@ app/src/main/java/com/unsa/vicscanner/
 ├── CameraScreen.kt      cámara
 ├── PhotoReview.kt       fotos tomadas: verlas y quitar una
 ├── MergeScreen.kt       unir PDF y fotos
+├── MergeState.kt        recientes, importados y elegidos al unir
 ├── OrderStrip.kt        tira para cambiar el orden al unir
 ├── DocPicker.kt         elegir PDF: recientes y lista completa
 ├── DocPreview.kt        vista previa al mantener pulsado

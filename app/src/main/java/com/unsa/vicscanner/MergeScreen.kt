@@ -47,10 +47,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +64,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfDoc
@@ -78,9 +79,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Resultado de unir: el nombre del PDF y qué contar de él. */
-private class Merged(val name: String, val detail: String)
-
 /** "Unir PDF": elegir documentos y fotos, ordenarlos y juntarlos en un archivo. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -92,65 +90,57 @@ fun MergeScreen(
     onHome: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val selected = remember { mutableStateListOf<String>() }
-    var working by remember { mutableStateOf(false) }
-    var customName by remember { mutableStateOf<String?>(null) }
-    var optimize by remember { mutableStateOf(false) }
+    val state = viewModel { MergeState(library) }
+    LaunchedEffect(library) { state.library = library }
+    val scope = state.viewModelScope
+    val working = state.working
+    val optimize = state.optimize
     var showAll by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf<PdfDoc?>(null) }
-    var result by remember { mutableStateOf<Merged?>(null) }
 
-    // Copias temporales: fotos añadidas y PDF con contraseña ya abiertos. Se borran al salir de la pantalla.
-    val photos = remember { mutableStateListOf<PdfDoc>() }
-    val unlocked = remember { mutableStateMapOf<String, PdfDoc>() }
-    DisposableEffect(Unit) {
-        onDispose { if (!working) (photos + unlocked.values).forEach { it.file.delete() } }
-    }
-
-    val saved = library.docs.map { unlocked[it.name] ?: it }
-    val allDocs = photos + saved
-    val byName = allDocs.associateBy { it.name }
-    val chosen = selected.mapNotNull { byName[it] }
-    val quick = photos + quickDocs(saved, selected) { true }
+    val chosen = state.chosen
+    val recents = state.recentPdfs
+    val added = state.addedPdfs
     val suggested = chosen.firstOrNull()?.let { it.file.nameWithoutExtension + "_unido" }.orEmpty()
-    val name = customName ?: suggested
+    val name = state.customName ?: suggested
 
     /** El PDF no se puede abrir tal cual: o tiene contraseña, y se pide, o está dañado. */
     suspend fun ask(doc: PdfDoc) {
-        if (withContext(Dispatchers.IO) { PdfOps.needsPassword(doc.file) }) asking = doc
-        else context.toast("\"${doc.name}\" está dañado y no se puede unir")
+        if (withContext(Dispatchers.IO) { PdfOps.needsPassword(doc.file) }) {
+            if (doc !in state.asking) state.asking.add(doc)
+        } else {
+            context.toast("\"${doc.name}\" está dañado y no se puede unir")
+            state.remove(doc.name)
+        }
     }
 
     fun toggle(docName: String) {
-        val doc = byName[docName] ?: return
+        val doc = state.find(docName) ?: return
         when {
-            docName in selected -> selected.remove(docName)
+            docName in state.selectedPdfs -> state.selectedPdfs.remove(docName)
             doc.locked -> scope.launch(Dispatchers.Main) { ask(doc) }
-            else -> selected.add(docName)
+            else -> state.select(docName)
         }
     }
 
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch(Dispatchers.Main) {
-            working = true
+            state.working = true
             for (uri in uris) {
                 try {
-                    if (context.contentResolver.getType(uri)?.startsWith("image/") == true) {
-                        val photo = Images.toPdfPage(context, uri, quality)
-                        photos.add(photo)
-                        selected.add(photo.name)
+                    val doc = if (context.contentResolver.getType(uri)?.startsWith("image/") == true) {
+                        Images.toPdfPage(context, uri, quality)
                     } else {
-                        val file = library.importUri(uri)
-                        library.refresh()
-                        val doc = library.docs.firstOrNull { it.name == file.name }
-                        if (doc != null && doc.locked) ask(doc) else selected.add(file.name)
+                        val file = library.importUri(uri, folder = Images.mergeDir(context, "importados"))
+                        val pages = withContext(Dispatchers.IO) { PdfRender.pageCount(file) }
+                        PdfDoc(file, file.lastModified(), file.length(), pages)
                     }
+                    state.import(doc)
+                    if (doc.locked) ask(doc)
                 } catch (e: Exception) {
                     context.toast("No se pudo importar: ${e.message}")
                 }
             }
-            working = false
+            state.working = false
         }
     }
 
@@ -159,7 +149,7 @@ fun MergeScreen(
         val outName = name.ifBlank { suggested }
         val small = optimize
         scope.launch(Dispatchers.Main) {
-            working = true
+            state.working = true
             try {
                 val lost = list.firstOrNull { !it.file.exists() }
                 require(lost == null) { "ya no se encuentra \"${lost?.name}\"" }
@@ -176,28 +166,28 @@ fun MergeScreen(
                     }
                     out
                 }
-                library.refresh()
-                val pages = library.docs.firstOrNull { it.name == out.name }?.pages ?: list.sumOf { it.pages }
+                state.library.refresh()
+                val pages = state.library.docs.firstOrNull { it.name == out.name }?.pages ?: list.sumOf { it.pages }
                 val size = when {
                     !small -> formatSize(out.length())
                     out.length() < before -> "${formatSize(before)} → ${formatSize(out.length())}"
                     else -> "${formatSize(out.length())} (no se pudo reducir más)"
                 }
-                result = Merged(out.name, "$pages páginas · $size")
+                state.result = Merged(out.name, "$pages páginas · $size")
             } catch (e: OutOfMemoryError) {
                 context.toast("No hay memoria suficiente para unir archivos tan grandes")
             } catch (e: Exception) {
                 context.toast("No se pudo unir: ${e.message ?: e.javaClass.simpleName}")
             } finally {
-                working = false
+                state.working = false
             }
         }
     }
 
     val action = if (chosen.size < 2) "Unir" else {
         val kind = when {
-            chosen.all { it in photos } -> "fotos"
-            chosen.any { it in photos } -> "archivos"
+            chosen.all { it.isPhoto } -> "fotos"
+            chosen.any { it.isPhoto } -> "archivos"
             else -> "PDFs"
         }
         "Unir ${chosen.size} $kind · ${formatSize(chosen.sumOf { it.sizeBytes })}"
@@ -228,12 +218,12 @@ fun MergeScreen(
                 // Con el teclado abierto solo quedan el nombre y el botón, para dejar sitio
                 val typing = WindowInsets.isImeVisible
                 if (chosen.size >= 2 && !typing) {
-                    OrderStrip(selected, enabled = !working)
+                    OrderStrip(state.selectedPdfs, enabled = !working)
                     Spacer(Modifier.height(10.dp))
                 }
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { customName = it },
+                    onValueChange = { state.customName = it },
                     label = { Text("Nombre del nuevo PDF") },
                     placeholder = { if (suggested.isNotEmpty()) Text(suggested, maxLines = 1) },
                     singleLine = true,
@@ -241,7 +231,7 @@ fun MergeScreen(
                     shape = ButtonShape,
                     leadingIcon = { Icon(Icons.Outlined.Edit, null, Modifier.size(20.dp)) },
                     trailingIcon = {
-                        if (name.isNotEmpty()) IconButton(onClick = { customName = "" }) {
+                        if (name.isNotEmpty()) IconButton(onClick = { state.customName = "" }) {
                             Icon(Icons.Outlined.Close, "Borrar nombre", Modifier.size(20.dp))
                         }
                     },
@@ -252,7 +242,7 @@ fun MergeScreen(
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 6.dp)
-                            .toggleable(optimize, enabled = !working, role = Role.Switch) { optimize = it }
+                            .toggleable(optimize, enabled = !working, role = Role.Switch) { state.optimize = it }
                             .testTag("optimizar"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -286,24 +276,44 @@ fun MergeScreen(
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Recientes (${quick.size})", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    if (allDocs.size > quick.size) {
-                        TextButton(onClick = { showAll = true }) { Text("Ver todos (${allDocs.size})") }
+                    Text("Recientes (${recents.size})", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (library.docs.size > recents.size) {
+                        TextButton(onClick = { showAll = true }) { Text("Ver todos (${library.docs.size})") }
                     }
                 }
                 Text("Toca en orden para unir · mantén pulsado para ver", fontSize = 13.sp, color = muted)
             }
-            if (allDocs.isEmpty()) item {
-                Text("No hay documentos en la app. Importa alguno del dispositivo.", color = muted)
+            if (library.docs.isEmpty()) item {
+                Text("Aún no hay documentos en la app. Puedes importarlos del dispositivo.", color = muted)
             }
-            items(quick, key = { it.name }) { doc ->
+            items(recents, key = { it.name }) { doc ->
                 PickRow(
                     doc = doc,
-                    order = selected.indexOf(doc.name) + 1,
+                    order = state.position(doc.name),
                     showOrder = true,
                     enabled = !working,
                     onClick = { toggle(doc.name) },
                 )
+            }
+            if (added.isNotEmpty()) {
+                item(key = "/anadidos") {
+                    Text("Añadidos (${added.size})", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                }
+                item(key = "/lista_anadidos") {
+                    Column(Modifier.testTag("anadidos"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        added.forEach { doc ->
+                            key(doc.name) {
+                                AddedRow(
+                                    doc = doc,
+                                    order = state.position(doc.name),
+                                    enabled = !working,
+                                    onClick = { toggle(doc.name) },
+                                    onRemove = { state.remove(doc.name) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
             item {
                 DashedButton(
@@ -319,8 +329,8 @@ fun MergeScreen(
 
     if (showAll) {
         AllDocsSheet(
-            docs = allDocs,
-            selected = selected,
+            docs = state.savedPdfs,
+            selected = state.selectedPdfs,
             multi = true,
             usable = { true },
             onPick = { toggle(it) },
@@ -328,33 +338,32 @@ fun MergeScreen(
         )
     }
 
-    asking?.let { doc ->
+    state.asking.firstOrNull()?.let { doc -> key(doc.name) {
         UnlockDialog(
             doc = doc,
             onUnlocked = { open ->
-                unlocked[doc.name] = open
-                if (doc.name !in selected) selected.add(doc.name)
-                asking = null
+                state.unlock(doc.name, open)
+                state.asking.remove(doc)
             },
-            onDismiss = { asking = null },
+            onDismiss = { state.asking.remove(doc) },
         )
-    }
+    } }
 
-    result?.let { merged ->
+    state.result?.let { merged ->
         MergedSheet(
             merged = merged,
-            onOpen = { result = null; onOpen(merged.name) },
+            onOpen = { state.result = null; onOpen(merged.name) },
             onShare = { library.docs.firstOrNull { it.name == merged.name }?.let { context.sharePdf(it.file) } },
-            onHome = { result = null; onHome() },
+            onHome = { state.result = null; onHome() },
             onDismiss = {
-                // Queda lista para otra unión
-                result = null
-                selected.clear()
-                customName = null
+                state.result = null
+                state.reset()
             },
         )
     }
 }
+
+private val PdfDoc.isPhoto get() = !file.extension.equals("pdf", ignoreCase = true)
 
 /** Avisa de que el PDF tiene contraseña y permite escribirla para poder unirlo. */
 @Composable

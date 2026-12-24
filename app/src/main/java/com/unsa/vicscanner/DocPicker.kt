@@ -20,9 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -109,6 +111,53 @@ fun AllDocsSheet(
             )
         }
     }
+}
+
+/** Fila compacta de un archivo añadido, con botón para quitarlo. Con un toque largo se ve en grande. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AddedRow(doc: PdfDoc, order: Int, enabled: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+    val isSelected = order > 0
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    var preview by remember { mutableStateOf(false) }
+    Surface(
+        shape = shape,
+        color = if (isSelected) colors.primaryContainer else colors.surface,
+        border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(
+                enabled = enabled,
+                onLongClickLabel = "Vista previa",
+                onLongClick = { preview = true },
+                onClick = onClick,
+            )
+            .semantics { selected = isSelected },
+    ) {
+        Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (isSelected) {
+                Surface(shape = CircleShape, color = colors.primary, modifier = Modifier.size(22.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Text("$order", color = colors.onPrimary, fontSize = 12.sp) }
+                }
+            } else {
+                Box(Modifier.size(22.dp).padding(1.dp).border(1.5.dp, colors.outline, CircleShape))
+            }
+            Text(
+                doc.name,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            Text(if (doc.locked) "Protegido" else "${doc.pages} pág.", fontSize = 12.sp, color = colors.onSurfaceVariant)
+            IconButton(onClick = onRemove, enabled = enabled) {
+                Icon(Icons.Outlined.Close, "Quitar ${doc.name}", Modifier.size(18.dp))
+            }
+        }
+    }
+    if (preview) DocPreview(doc, isSelected, onToggle = onClick, onDismiss = { preview = false })
 }
 
 /** Una fila para elegir un PDF. Con un toque largo se ve en grande. */

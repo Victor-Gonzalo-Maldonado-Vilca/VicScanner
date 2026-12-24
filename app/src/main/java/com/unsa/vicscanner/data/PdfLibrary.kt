@@ -49,11 +49,12 @@ class PdfLibrary(private val context: Context) {
     }
 
     /** Devuelve un archivo que no existe todavía, con nombre limpio y terminado en .pdf. */
-    fun newFile(name: String): File {
+    fun newFile(name: String, folder: File = dir): File {
         val base = cleanName(name).ifBlank { "Documento" }
-        var f = File(dir, "$base.pdf")
+        var f = File(folder, "$base.pdf")
         var n = 2
-        while (f.exists()) f = File(dir, "$base ($n).pdf").also { n++ }
+        // Tampoco se repite un nombre de la biblioteca, aunque el archivo vaya a otra carpeta
+        while (f.exists() || File(dir, f.name).exists()) f = File(folder, "$base ($n).pdf").also { n++ }
         return f
     }
 
@@ -73,10 +74,10 @@ class PdfLibrary(private val context: Context) {
         refresh()
     }
 
-    /** Copia a la biblioteca un PDF elegido en el dispositivo. */
-    suspend fun importUri(uri: Uri, nameOverride: String? = null): File = withContext(Dispatchers.IO) {
+    /** Copia un PDF elegido en el dispositivo a la biblioteca, o a otra carpeta. */
+    suspend fun importUri(uri: Uri, nameOverride: String? = null, folder: File = dir): File = withContext(Dispatchers.IO) {
         val name = nameOverride ?: displayName(uri) ?: "Importado"
-        val out = newFile(name)
+        val out = newFile(name, folder)
         try {
             context.contentResolver.openInputStream(uri).use { input ->
                 requireNotNull(input) { "No se pudo abrir el archivo" }
