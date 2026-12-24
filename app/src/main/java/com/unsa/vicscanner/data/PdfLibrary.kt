@@ -144,9 +144,12 @@ class PdfLibrary(private val context: Context) {
             context.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("abierto_") }?.forEach { it.delete() }
         }
 
+        /** Largo máximo de un nombre, sin contar ".pdf". */
+        const val MAX_NAME = 80
+
         fun cleanName(name: String): String =
             name.trim().removeSuffix(".pdf").removeSuffix(".PDF")
-                .replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().take(80)
+                .replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().take(MAX_NAME)
 
         fun timestampName(prefix: String): String =
             prefix + "_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())

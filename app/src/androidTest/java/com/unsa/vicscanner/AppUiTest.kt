@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -398,6 +399,7 @@ class AppUiTest {
     private fun importing(vararg files: File, action: () -> Unit) {
         val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
         val data = Intent().apply {
+            this.data = uris[0]
             clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         }
         val monitor = object : Instrumentation.ActivityMonitor() {
@@ -599,33 +601,99 @@ class AppUiTest {
         listOf(a, b).forEach { it.file.delete() }
     }
 
+    private fun ranges(text: String) = rule.onNodeWithTag("campo_rangos").performTextReplacement(text)
+
     @Test
     fun dividir_por_rangos() {
         openTool("Dividir PDF")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
         rule.onNodeWithText("Informe.pdf").performClick()
-        // Un rango imposible no debe crear nada
-        rule.onNodeWithTag("campo_rangos").performTextInput("1-9")
+        waitText("Dividir en 3 PDFs")
+        for ((text, error) in listOf(
+            "1-9" to "El documento solo tiene 3 páginas",
+            "0-2" to "Las páginas empiezan en 1",
+            "3-1" to "En \"3-1\" el primer número debe ser el menor",
+            "1,,2" to "Formato inválido. Usa ej: 1-2, 4",
+        )) {
+            ranges(text)
+            waitText(error)
+            rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+        }
+        ranges("1-3")
+        waitText("Crear 1 PDF")
+        ranges("1-2, 3")
+        waitText("Dividir en 2 PDFs")
+        waitText("Generará: Informe_parte_1-2.pdf, Informe_parte_3.pdf")
         apply()
-        rule.waitForIdle()
-        Thread.sleep(800)
-        assertFalse(file("Informe_parte1.pdf").exists())
-        // Rangos correctos
-        rule.onNodeWithTag("campo_rangos").performTextReplacement("1-2, 3")
-        apply()
-        waitText("Informe_parte1.pdf")
-        waitText("Informe_parte2.pdf")
-        assertEquals(2, pages("Informe_parte1.pdf"))
-        assertEquals(1, pages("Informe_parte2.pdf"))
-        assertTrue(text("Informe_parte2.pdf").contains("INFORME pagina 3"))
+        waitText("Archivos Recientes")
+        waitText("Informe_parte_1-2.pdf")
+        waitText("Informe_parte_3.pdf")
+        assertEquals(2, pages("Informe_parte_1-2.pdf"))
+        assertEquals(1, pages("Informe_parte_3.pdf"))
+        assertTrue(text("Informe_parte_3.pdf").contains("INFORME pagina 3"))
     }
 
     @Test
     fun dividir_sin_rangos_crea_un_pdf_por_pagina() {
         openTool("Dividir PDF")
         rule.onNodeWithText("Informe.pdf").performClick()
+        rule.onNodeWithTag("campo_base").performTextInput("Tema")
+        waitText("Generará: Tema_pag_1.pdf, Tema_pag_2.pdf ... (+1 más)")
+        rule.onNodeWithContentDescription("Borrar nombre base").performClick()
+        waitText("Generará: Informe_pag_1.pdf", substring = true)
+        rule.onNodeWithTag("campo_base").performTextInput("Tema")
         apply()
-        waitText("Informe_parte3.pdf")
-        assertEquals(listOf(1, 1, 1), (1..3).map { pages("Informe_parte$it.pdf") })
+        waitText("Tema_pag_3.pdf")
+        assertEquals(listOf(1, 1, 1), (1..3).map { pages("Tema_pag_$it.pdf") })
+    }
+
+    @Test
+    fun dividir_no_deja_elegir_los_de_una_pagina() {
+        scenario.close()
+        TestPdfs.make(file("Hoja.pdf"), 1, "HOJA")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Hoja.pdf")
+        openTool("Dividir PDF")
+        waitText("1 pág. · No divisible")
+        rule.onNode(hasText("Hoja.pdf") and hasClickAction()).assertIsNotEnabled()
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+    }
+
+    @Test
+    fun dividir_importado_va_aparte_y_se_puede_quitar() {
+        manyDocs()
+        val good = TestPdfs.make(outside("Notas.pdf"), 4, "FUERA") // en la app ya hay otro Notas.pdf
+        val single = TestPdfs.make(outside("Suelta.pdf"), 1, "SUELTA")
+        val copies = Images.mergeDir(context, "dividir")
+        fun copied() = copies.walk().filter { it.isFile }.count()
+        fun tap() {
+            rule.onNodeWithTag("lista_dividir").performScrollToNode(hasText("Importar del dispositivo"))
+            rule.onNodeWithText("Importar del dispositivo").performClick()
+        }
+        openTool("Dividir PDF")
+        importing(single) { tap(); waitText("\"Suelta.pdf\" no se puede dividir: solo tiene una página") }
+        assertEquals(0, copied())
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+
+        importing(good) { tap(); waitText("Dividir en 4 PDFs") }
+        assertFalse("el aviso se quita", exists("Suelta.pdf", substring = true))
+        rule.onNodeWithContentDescription("Quitar Notas.pdf").performClick()
+        rule.waitUntil(5_000) { !exists("Notas.pdf") }
+        assertEquals(0, copied())
+        assertTrue("el original sigue en su sitio", good.exists())
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+
+        importing(good) { tap(); waitText("Dividir en 4 PDFs") }
+        ranges("2-3")
+        scenario.recreate() // girar no pierde nada
+        waitText("Crear 1 PDF")
+        rule.onNodeWithTag("lista_dividir").performScrollToNode(hasText("Recientes (5)"))
+        rule.onNodeWithText("Ver todos (15)").assertIsDisplayed()
+        apply()
+        waitText("1 de 2")
+        assertTrue(text("Notas_parte_2-3.pdf").contains("FUERA pagina 3"))
+        assertEquals("solo se guarda la parte", 16, docs.listFiles()!!.size)
+        rule.waitUntil(5_000) { copied() == 0 }
     }
 
     @Test
@@ -848,8 +916,8 @@ class AppUiTest {
         assertTrue("el elegido queda a la vista aunque no sea reciente", exists("Informe.pdf"))
         rule.onNodeWithTag("campo_rangos").performTextInput("1-2")
         apply()
-        waitText("Informe_parte1.pdf")
-        assertEquals(2, pages("Informe_parte1.pdf"))
+        waitText("Informe_parte_1-2.pdf")
+        assertEquals(2, pages("Informe_parte_1-2.pdf"))
     }
 
     @Test

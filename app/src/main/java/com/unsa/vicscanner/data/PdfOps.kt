@@ -50,12 +50,15 @@ object PdfOps {
         return text.split(",").map { raw ->
             val part = raw.trim()
             val m = Regex("^(\\d+)(?:\\s*-\\s*(\\d+))?$").matchEntire(part)
-                ?: throw IllegalArgumentException("Rango no válido: \"$part\"")
-            val a = m.groupValues[1].toInt()
-            val b = m.groupValues[2].ifEmpty { m.groupValues[1] }.toInt()
-            if (a < 1 || b > pageCount || a > b) {
-                throw IllegalArgumentException("Rango fuera de límites: $part (el PDF tiene $pageCount páginas)")
+                ?: throw IllegalArgumentException("Formato inválido. Usa ej: 1-2, 4")
+            // Un número larguísimo no cabe en Int: cuenta como fuera del documento
+            val a = m.groupValues[1].toIntOrNull() ?: Int.MAX_VALUE
+            val b = m.groupValues[2].ifEmpty { m.groupValues[1] }.toIntOrNull() ?: Int.MAX_VALUE
+            require(a >= 1 && b >= 1) { "Las páginas empiezan en 1" }
+            require(maxOf(a, b) <= pageCount) {
+                if (pageCount == 1) "El documento solo tiene 1 página" else "El documento solo tiene $pageCount páginas"
             }
+            require(a <= b) { "En \"$part\" el primer número debe ser el menor" }
             (a - 1)..(b - 1)
         }
     }

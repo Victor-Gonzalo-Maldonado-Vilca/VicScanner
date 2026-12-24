@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -67,6 +68,8 @@ fun AllDocsSheet(
     usable: (PdfDoc) -> Boolean,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
+    nameLines: Int = 2,
+    blocked: (PdfDoc) -> String? = { null },
 ) {
     var query by remember { mutableStateOf("") }
     val found = docs.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -101,6 +104,8 @@ fun AllDocsSheet(
                         showOrder = multi,
                         enabled = usable(doc),
                         onClick = { onPick(doc.name) },
+                        nameLines = nameLines,
+                        blocked = blocked(doc),
                     )
                 }
             }
@@ -116,7 +121,14 @@ fun AllDocsSheet(
 /** Fila compacta de un archivo añadido, con botón para quitarlo. Con un toque largo se ve en grande. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AddedRow(doc: PdfDoc, order: Int, enabled: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+fun AddedRow(
+    doc: PdfDoc,
+    order: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    showOrder: Boolean = true,
+) {
     val isSelected = order > 0
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
@@ -139,7 +151,9 @@ fun AddedRow(doc: PdfDoc, order: Int, enabled: Boolean, onClick: () -> Unit, onR
         Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (isSelected) {
                 Surface(shape = CircleShape, color = colors.primary, modifier = Modifier.size(22.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Text("$order", color = colors.onPrimary, fontSize = 12.sp) }
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(if (showOrder) "$order" else "✓", color = colors.onPrimary, fontSize = 12.sp)
+                    }
                 }
             } else {
                 Box(Modifier.size(22.dp).padding(1.dp).border(1.5.dp, colors.outline, CircleShape))
@@ -160,10 +174,22 @@ fun AddedRow(doc: PdfDoc, order: Int, enabled: Boolean, onClick: () -> Unit, onR
     if (preview) DocPreview(doc, isSelected, onToggle = onClick, onDismiss = { preview = false })
 }
 
-/** Una fila para elegir un PDF. Con un toque largo se ve en grande. */
+/**
+ * Una fila para elegir un PDF. Con un toque largo se ve en grande.
+ * `blocked` es el motivo por el que no se puede usar: la fila sale atenuada con ese texto.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PickRow(doc: PdfDoc, order: Int, showOrder: Boolean, enabled: Boolean, onClick: () -> Unit) {
+fun PickRow(
+    doc: PdfDoc,
+    order: Int,
+    showOrder: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    nameLines: Int = 2,
+    blocked: String? = null,
+) {
+    val fade = Modifier.alpha(if (blocked != null) 0.5f else 1f)
     val isSelected = order > 0
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
@@ -184,18 +210,19 @@ fun PickRow(doc: PdfDoc, order: Int, showOrder: Boolean, enabled: Boolean, onCli
             .semantics { selected = isSelected },
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PdfThumb(doc.file, 0, 120, Modifier.size(width = 36.dp, height = 46.dp), locked = doc.locked, corner = 4.dp)
+            PdfThumb(doc.file, 0, 120, fade.size(width = 36.dp, height = 46.dp), locked = doc.locked, corner = 4.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(doc.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(doc.name, fontWeight = FontWeight.Medium, maxLines = nameLines, overflow = TextOverflow.Ellipsis, modifier = fade)
                 Text(
                     when {
+                        blocked != null -> blocked
                         doc.locked && !enabled -> "Protegido: no se puede usar aquí"
                         doc.locked -> "Protegido con contraseña"
                         else -> "${doc.pages} pág. · ${doc.size}"
                     },
                     fontSize = 13.sp,
-                    color = colors.onSurfaceVariant,
+                    color = if (blocked != null) colors.error else colors.onSurfaceVariant,
                 )
             }
             if (isSelected) {
@@ -204,7 +231,7 @@ fun PickRow(doc: PdfDoc, order: Int, showOrder: Boolean, enabled: Boolean, onCli
                         Text(if (showOrder) "$order" else "✓", color = colors.onPrimary, fontSize = 13.sp)
                     }
                 }
-            } else if (enabled) {
+            } else if (enabled && blocked == null) {
                 Box(Modifier.size(26.dp).padding(2.dp).border(1.5.dp, colors.outline, CircleShape))
             }
         }

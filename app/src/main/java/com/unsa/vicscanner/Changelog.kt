@@ -34,6 +34,12 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("1.9", "Dividir PDF renovado", listOf(
+        "Los rangos se revisan mientras escribes y el botón dice cuántos PDF se crearán.",
+        "Puedes ponerle un nombre base a las partes y ver antes cómo se llamarán.",
+        "Los PDF de una sola página salen atenuados, porque no se pueden dividir.",
+        "El PDF que importas sale aparte, ya elegido, y puedes quitarlo. No se guarda suelto en Inicio.",
+    )),
     Release("1.8", "Importados aparte al unir", listOf(
         "En Unir PDF, Recientes muestra siempre 5 como mucho.",
         "Lo que importas sale en Añadidos, ya elegido y numerado, con un botón para quitarlo.",

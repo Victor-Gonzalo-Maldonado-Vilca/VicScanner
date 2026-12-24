@@ -250,6 +250,19 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
                             navigateTab(nav, "home")
                         },
                     )
+                } else if (tool == Tool.SPLIT) {
+                    SplitScreen(
+                        library = library,
+                        onBack = { nav.popBackStack() },
+                        onOpen = { name ->
+                            nav.popBackStack()
+                            openViewer(name)
+                        },
+                        onHome = {
+                            nav.popBackStack()
+                            navigateTab(nav, "home")
+                        },
+                    )
                 } else {
                     ToolScreen(
                         tool = tool,

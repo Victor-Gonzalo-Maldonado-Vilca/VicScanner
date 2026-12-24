@@ -159,7 +159,6 @@ fun ToolScreen(
     var working by remember { mutableStateOf(false) }
 
     // Opciones de cada herramienta
-    var ranges by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(1) }
     var degrees by remember { mutableStateOf(90) }
     var password by remember { mutableStateOf("") }
@@ -199,7 +198,7 @@ fun ToolScreen(
     val quick = quickDocs(library.docs, selected, usable)
     val pageNum = pageText.toIntOrNull()
     val ready = !working && when (tool) {
-        Tool.MERGE -> false // tiene su propia pantalla: MergeScreen
+        Tool.MERGE, Tool.SPLIT -> false // tienen su propia pantalla
         Tool.IMAGES -> images.isNotEmpty()
         Tool.PROTECT -> first != null && password.length >= 4
         Tool.SIGN -> first != null && strokes.any { it.size > 1 } && pageNum != null && pageNum in 1..first.pages
@@ -214,13 +213,7 @@ fun ToolScreen(
                 val results: List<File> = withContext(Dispatchers.IO) {
                     when (tool) {
                         Tool.VIEW -> listOf(first!!.file)
-                        Tool.MERGE -> emptyList()
-                        Tool.SPLIT -> {
-                            val parts = PdfOps.parseRanges(ranges, first!!.pages)
-                            val files = PdfOps.split(first.file, parts) { n -> library.newFile("${first.baseName}_parte$n") }
-                            message = "Se crearon ${files.size} PDF"
-                            files
-                        }
+                        Tool.MERGE, Tool.SPLIT -> emptyList()
                         Tool.COMPRESS -> {
                             val (_, scale, jpeg) = compressLevels[level]
                             val out = library.newFile(first!!.baseName + "_comprimido")
@@ -369,7 +362,7 @@ fun ToolScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (tool) {
-                        Tool.MERGE, Tool.VIEW -> Unit
+                        Tool.MERGE, Tool.SPLIT, Tool.VIEW -> Unit
                         Tool.IMAGES -> OutlinedTextField(
                             value = outName,
                             onValueChange = { outName = it },
@@ -378,22 +371,6 @@ fun ToolScreen(
                             suffix = { Text(".pdf") },
                             modifier = Modifier.fillMaxWidth().testTag("campo_nombre"),
                         )
-                        Tool.SPLIT -> {
-                            OutlinedTextField(
-                                value = ranges,
-                                onValueChange = { ranges = it },
-                                label = { Text("Rangos de páginas") },
-                                placeholder = { Text("Ej.: 1-3, 4-6, 7") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("campo_rangos"),
-                            )
-                            Text(
-                                "Cada rango crea un PDF. Si lo dejas vacío, se crea un PDF por cada página." +
-                                    (first?.let { " Este documento tiene ${it.pages} páginas." } ?: ""),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                            )
-                        }
                         Tool.COMPRESS -> {
                             OptionBar(compressLevels.map { it.first }, level) { level = it }
                             Text(

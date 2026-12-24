@@ -63,6 +63,8 @@ class PdfOpsTest {
         assertThrows(IllegalArgumentException::class.java) { PdfOps.parseRanges("3-1", 5) }
         assertThrows(IllegalArgumentException::class.java) { PdfOps.parseRanges("abc", 5) }
         assertThrows(IllegalArgumentException::class.java) { PdfOps.parseRanges("1,,2", 5) }
+        val huge = assertThrows(IllegalArgumentException::class.java) { PdfOps.parseRanges("99999999999", 5) }
+        assertEquals("El documento solo tiene 5 páginas", huge.message)
     }
 
     @Test
@@ -87,6 +89,20 @@ class PdfOpsTest {
         assertTrue(text(parts[1]).contains("DOC pagina 5"))
         assertFalse(text(parts[1]).contains("DOC pagina 6"))
         assertTrue(text(parts[2]).contains("DOC pagina 6"))
+    }
+
+    @Test
+    fun nombres_al_dividir() {
+        val parts = listOf(0..1, 2..2, 2..2)
+        assertEquals(
+            listOf("Tema_parte_1-2 (2).pdf", "Tema_parte_3.pdf", "Tema_parte_3 (2).pdf"),
+            splitNames("Tema", parts, byPage = false, taken = setOf("Tema_parte_1-2.pdf")),
+        )
+        assertEquals(listOf("A_B_pag_1.pdf"), splitNames("A/B.pdf", listOf(0..0), byPage = true, taken = emptySet()))
+        // Con un nombre muy largo no se pierde lo que distingue cada parte
+        val long = splitNames("x".repeat(200), parts, byPage = false, taken = emptySet())
+        assertTrue(long[0].endsWith("_parte_1-2.pdf") && long[1].endsWith("_parte_3.pdf"))
+        assertEquals("se guarda con el mismo nombre", long, long.map { PdfLibrary.cleanName(it) + ".pdf" })
     }
 
     @Test
