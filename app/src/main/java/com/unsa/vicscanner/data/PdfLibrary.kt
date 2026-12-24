@@ -107,6 +107,27 @@ class PdfLibrary(private val context: Context) {
         }
     }
 
+    /** Guarda en la biblioteca una copia de un PDF temporal; si ya hay uno idéntico, devuelve ese. */
+    suspend fun adopt(file: File): File = withContext(Dispatchers.IO) {
+        val same = dir.listFiles().orEmpty().firstOrNull { it.length() == file.length() && sameContent(it, file) }
+        val out = same ?: newFile(file.name).also { file.copyTo(it) }
+        refresh()
+        out
+    }
+
+    /** Crea un PDF nuevo con ese nombre; si algo falla, no deja un archivo a medias. */
+    suspend fun create(name: String, write: (File) -> Unit): File = withContext(Dispatchers.IO) {
+        val out = newFile(name)
+        try {
+            write(out)
+        } catch (e: Throwable) {
+            out.delete()
+            throw e
+        }
+        refresh()
+        out
+    }
+
     private fun sameContent(a: File, b: File): Boolean =
         a.inputStream().buffered().use { x ->
             b.inputStream().buffered().use { y ->
@@ -143,6 +164,10 @@ class PdfLibrary(private val context: Context) {
             unlockedDir(context).deleteRecursively()
             context.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("abierto_") }?.forEach { it.delete() }
         }
+
+        /** "Base" + "_sufijo". Si es muy largo se recorta la base, no el final, que es lo que distingue el archivo. */
+        fun withSuffix(base: String, suffix: String): String =
+            cleanName(base).ifBlank { "Documento" }.take(MAX_NAME - suffix.length - 5) + suffix
 
         /** Largo máximo de un nombre, sin contar ".pdf". */
         const val MAX_NAME = 80

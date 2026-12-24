@@ -31,9 +31,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
@@ -395,6 +397,8 @@ class AppUiTest {
         rule.waitUntil(5_000) { chips(2) == listOf("Notas.pdf", "Informe.pdf") }
     }
 
+    private val pickers = setOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT, "android.provider.action.PICK_IMAGES")
+
     /** Responde al selector de archivos del sistema con estos archivos, como si se hubieran elegido ahí. */
     private fun importing(vararg files: File, action: () -> Unit) {
         val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
@@ -404,7 +408,7 @@ class AppUiTest {
         }
         val monitor = object : Instrumentation.ActivityMonitor() {
             override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
-                if (intent.action == Intent.ACTION_OPEN_DOCUMENT) Instrumentation.ActivityResult(Activity.RESULT_OK, data) else null
+                if (intent.action in pickers) Instrumentation.ActivityResult(Activity.RESULT_OK, data) else null
         }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.addMonitor(monitor)
@@ -664,10 +668,10 @@ class AppUiTest {
         manyDocs()
         val good = TestPdfs.make(outside("Notas.pdf"), 4, "FUERA") // en la app ya hay otro Notas.pdf
         val single = TestPdfs.make(outside("Suelta.pdf"), 1, "SUELTA")
-        val copies = Images.mergeDir(context, "dividir")
+        val copies = Images.mergeDir(context, "importado")
         fun copied() = copies.walk().filter { it.isFile }.count()
         fun tap() {
-            rule.onNodeWithTag("lista_dividir").performScrollToNode(hasText("Importar del dispositivo"))
+            rule.onNodeWithTag("lista_pdf").performScrollToNode(hasText("Importar del dispositivo"))
             rule.onNodeWithText("Importar del dispositivo").performClick()
         }
         openTool("Dividir PDF")
@@ -687,7 +691,7 @@ class AppUiTest {
         ranges("2-3")
         scenario.recreate() // girar no pierde nada
         waitText("Crear 1 PDF")
-        rule.onNodeWithTag("lista_dividir").performScrollToNode(hasText("Recientes (5)"))
+        rule.onNodeWithTag("lista_pdf").performScrollToNode(hasText("Recientes (5)"))
         rule.onNodeWithText("Ver todos (15)").assertIsDisplayed()
         apply()
         waitText("1 de 2")
@@ -706,6 +710,72 @@ class AppUiTest {
         assertEquals(listOf(180, 180, 180), rotations("Informe_rotado.pdf"))
         assertEquals(listOf(0, 0, 0), rotations("Informe.pdf"))
     }
+
+    @Test
+    fun rotar_solo_algunas_paginas() {
+        openTool("Rotar páginas")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        waitText("Rotar 3 páginas")
+        rule.onNodeWithTag("campo_paginas").performTextInput("4")
+        waitText("El documento solo tiene 3 páginas")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+        rule.onNodeWithTag("campo_paginas").performTextReplacement("1, 3")
+        waitText("Rotar 2 páginas")
+        rule.onNodeWithTag("campo_nombre").performTextInput("Girado")
+        apply()
+        waitText("2 páginas giradas")
+        assertEquals(listOf(90, 0, 90), rotations("Girado.pdf"))
+    }
+
+    @Test
+    fun imagenes_se_ordenan_y_se_quitan_antes_de_crear() {
+        fun photo(name: String, w: Int, h: Int) = outside(name).apply {
+            outputStream().use { TestPdfs.photo(w, h, 1).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        }
+        val files = listOf(photo("Uno.jpg", 600, 800), photo("Dos.jpg", 800, 600), photo("Tres.jpg", 600, 800))
+        openTool("Imágenes a PDF")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+        importing(*files.toTypedArray()) {
+            rule.onNodeWithText("Elegir de la galería").performClick()
+            waitText("Crear PDF con 3 fotos")
+        }
+        rule.onNodeWithContentDescription("Quitar foto 3").performClick()
+        waitText("Crear PDF con 2 fotos")
+        rule.onNodeWithTag("ficha_2").performClick()
+        rule.onNodeWithContentDescription("Mover antes").performClick()
+        rule.waitUntil(5_000) { chips(2) == listOf("Dos.jpg", "Uno.jpg") }
+        rule.onNodeWithTag("campo_nombre").performTextInput("Album")
+        apply()
+        waitText("PDF creado", 60_000)
+        val sizes = PdfRender.pageSizes(file("Album.pdf"))
+        assertEquals("la horizontal va primero", listOf(true, false), sizes.map { it.first > it.second })
+        assertTrue("las originales no se tocan", files.all { it.exists() })
+    }
+
+    @Test
+    fun visualizar_importado_lo_guarda_una_sola_vez() {
+        val extra = TestPdfs.make(outside("Libro.pdf"), 4, "LIBRO")
+        fun openIt() {
+            openTool("Visualizar PDF")
+            importing(extra) {
+                rule.onNodeWithTag("lista_pdf").performScrollToNode(hasText("Importar del dispositivo"))
+                rule.onNodeWithText("Importar del dispositivo").performClick()
+                rule.waitUntil(10_000) { exists("Abrir PDF") }
+            }
+            assertEquals("elegirlo no guarda nada", before, docs.listFiles()!!.size)
+            apply()
+            waitText("1 de 4")
+        }
+        before = 3
+        openIt()
+        assertEquals(4, docs.listFiles()!!.size)
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Herramientas PDF")
+        before = 4
+        openIt()
+        assertEquals("ya estaba guardado", 4, docs.listFiles()!!.size)
+    }
+    private var before = 0
 
     @Test
     fun comprimir_reduce_un_pdf_de_fotos() {
@@ -737,8 +807,15 @@ class AppUiTest {
         rule.onNodeWithText("Notas.pdf").performClick()
         rule.onNodeWithTag("campo_clave").performTextInput("abc")
         rule.onNodeWithTag("aplicar").assertIsNotEnabled() // muy corta
+        waitText("Usa al menos 4 caracteres")
         rule.onNodeWithTag("campo_clave").performTextReplacement("abcd1234")
+        rule.onNodeWithTag("campo_clave_repetida").performTextInput("abcd12")
+        waitText("Las contraseñas no coinciden")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+        rule.onNodeWithTag("campo_clave_repetida").performTextReplacement("abcd1234")
         apply()
+        waitText("PDF protegido")
+        rule.onNodeWithText("Abrir PDF").performClick()
         waitText("Este PDF está protegido")
         assertEquals(-1, PdfRender.pageCount(file("Notas_protegido.pdf")))
         rule.onNodeWithTag("campo_abrir_clave").performTextInput("equivocada")
@@ -768,12 +845,18 @@ class AppUiTest {
         assertFalse(File(context.cacheDir, "abierto_viejo.pdf").exists())
     }
 
-    @Test
-    fun firmar_desde_el_visor() {
-        rule.onNodeWithText("Informe.pdf").performClick()
-        waitText("1 de 3")
-        rule.onNodeWithText("Firmar").performClick()
-        rule.onNodeWithTag("aplicar").assertIsNotEnabled() // falta dibujar la firma
+    /** Puntos oscuros en una zona de la página, dada en proporción a ella (0..1). */
+    private fun ink(name: String, page: Int, x: ClosedFloatingPointRange<Float>, y: ClosedFloatingPointRange<Float>): Int {
+        val bmp = PdfRender.renderPage(file(name), page, 600)
+        var dark = 0
+        for (px in (x.start * bmp.width).toInt() until (x.endInclusive * bmp.width).toInt() step 2)
+            for (py in (y.start * bmp.height).toInt() until (y.endInclusive * bmp.height).toInt() step 2)
+                if (Color.red(bmp.getPixel(px, py)) < 128) dark++
+        return dark
+    }
+
+    private fun drawSignature() {
+        rule.onNodeWithText("Dibujar").performClick()
         rule.onNodeWithTag("firma").performTouchInput {
             down(Offset(60f, height * 0.7f))
             moveTo(Offset(width * 0.3f, height * 0.25f))
@@ -782,21 +865,88 @@ class AppUiTest {
             moveTo(Offset(width - 60f, height * 0.6f))
             up()
         }
-        rule.onNodeWithTag("campo_pagina").performTextReplacement("3")
-        apply()
-        waitText("Informe_firmado.pdf")
-        assertEquals(3, pages("Informe_firmado.pdf"))
-        fun ink(name: String, page: Int): Int {
-            val bmp = PdfRender.renderPage(file(name), page, 595)
-            var dark = 0
-            for (x in 330 until 570 step 2) for (y in 690 until 815 step 2) {
-                if (Color.red(bmp.getPixel(x, y)) < 128) dark++
-            }
-            return dark
+        rule.onNodeWithText("Usar firma").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("firma_puesta")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun placed() = rule.onNodeWithTag("firma_puesta").fetchSemanticsNode().boundsInRoot
+    private fun sheet() = rule.onNodeWithTag("pagina_firma").fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun firmar_desde_el_visor() {
+        rule.onNodeWithText("Informe.pdf").performClick()
+        waitText("1 de 3")
+        rule.onNodeWithText("Firmar").performClick()
+        waitText("Página 1 de 3")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled() // falta la firma
+        repeat(2) { rule.onNodeWithContentDescription("Página siguiente").performClick() }
+        drawSignature()
+        assertTrue("aparece abajo a la derecha", placed().center.x > sheet().center.x && placed().center.y > sheet().center.y)
+        // Un toque la lleva a otro sitio y luego se arrastra
+        rule.onNodeWithTag("pagina_firma").performTouchInput { click(Offset(width * 0.3f, height * 0.4f)) }
+        rule.waitUntil(5_000) { placed().center.y < sheet().center.y }
+        val before = placed().center
+        rule.onNodeWithTag("pagina_firma").performTouchInput {
+            swipe(Offset(width * 0.3f, height * 0.4f), Offset(width * 0.3f, height * 0.6f), 400)
         }
-        assertEquals("la página 1 no se firma", 0, ink("Informe_firmado.pdf", 0))
-        assertTrue("la firma debe verse en la página 3", ink("Informe_firmado.pdf", 2) > 20)
-        assertEquals("el original queda intacto", 0, ink("Informe.pdf", 2))
+        rule.waitUntil(5_000) { placed().center.y > before.y + sheet().height * 0.1f }
+        val at = (placed().center - sheet().topLeft).let { Offset(it.x / sheet().width, it.y / sheet().height) }
+        waitText("Firmar página 3")
+        apply()
+        waitText("PDF firmado")
+        val x = at.x - 0.15f..at.x + 0.15f
+        val y = at.y - 0.06f..at.y + 0.06f
+        assertTrue("la firma queda donde se puso", ink("Informe_firmado.pdf", 2, x, y) > 20)
+        assertEquals("y no en la esquina", 0, ink("Informe_firmado.pdf", 2, 0.5f..1f, 0.8f..1f))
+        assertEquals("la página 1 no se firma", 0, ink("Informe_firmado.pdf", 0, x, y))
+        assertEquals("el original queda intacto", 0, ink("Informe.pdf", 2, x, y))
+        rule.onNodeWithText("Abrir PDF").performClick()
+        waitText("1 de 3")
+    }
+
+    @Test
+    fun firmar_con_una_foto_de_la_galeria() {
+        val photo = outside("firma.jpg").apply { outputStream().use { TestPdfs.paperSignature().compress(Bitmap.CompressFormat.JPEG, 90, it) } }
+        openTool("Firmar PDF")
+        rule.onNodeWithText("Notas.pdf").performClick()
+        rule.onNodeWithText("Continuar").performClick()
+        waitText("Página 1 de 2")
+        importing(photo) {
+            rule.onNodeWithText("Galería").performClick()
+            waitText("Quitar el fondo del papel")
+        }
+        val clean = placed()
+        rule.onNodeWithTag("quitar_fondo").performClick() // con el papel, la imagen tiene otra forma
+        rule.waitUntil(10_000) { kotlin.math.abs(placed().height - clean.height) > 5f }
+        rule.onNodeWithTag("quitar_fondo").performClick()
+        rule.waitUntil(10_000) { kotlin.math.abs(placed().height - clean.height) < 2f }
+        scenario.recreate() // girar el teléfono no pierde la firma
+        waitText("Firmar página 1")
+        // Con dos dedos se agranda
+        rule.onNodeWithTag("pagina_firma").performTouchInput {
+            pinch(center - Offset(40f, 0f), center - Offset(160f, 0f), center + Offset(40f, 0f), center + Offset(160f, 0f))
+        }
+        rule.waitUntil(5_000) { placed().width > clean.width * 1.3f }
+        apply()
+        waitText("PDF firmado")
+        assertTrue(ink("Notas_firmado.pdf", 0, 0.3f..1f, 0.6f..1f) > 20)
+        // Se cierra el panel y queda lista para otro documento
+        rule.onNodeWithText("Ver en Inicio").performClick()
+        waitText("Notas_firmado.pdf")
+    }
+
+    @Test
+    fun firmar_volver_deja_elegir_otro_documento() {
+        openTool("Firmar PDF")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+        rule.onNodeWithText("Notas.pdf").performClick()
+        rule.onNodeWithText("Continuar").performClick()
+        waitText("Página 1 de 2")
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Elige el PDF que deseas firmar")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        rule.onNodeWithText("Continuar").performClick()
+        waitText("Página 1 de 3")
     }
 
     @Test

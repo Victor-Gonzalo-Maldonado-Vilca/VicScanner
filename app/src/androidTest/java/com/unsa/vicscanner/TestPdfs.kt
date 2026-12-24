@@ -25,6 +25,21 @@ object TestPdfs {
         return file
     }
 
+    /** Foto de una firma en papel, con media hoja en sombra. */
+    fun paperSignature(): Bitmap {
+        val bmp = Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 900) for (x in 0 until 1200) {
+            val light = 245 - x * 110 / 1200 + (x * 7 + y * 13) % 5
+            bmp.setPixel(x, y, Color.rgb(light, light, light - 8))
+        }
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(25, 40, 110); strokeWidth = 12f }
+        Canvas(bmp).apply {
+            drawLine(300f, 500f, 600f, 350f, pen)
+            drawLine(600f, 350f, 900f, 500f, pen)
+        }
+        return bmp
+    }
+
     /** Foto falsa con mucho detalle (para que comprimir tenga efecto). */
     fun photo(width: Int, height: Int, seed: Int): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

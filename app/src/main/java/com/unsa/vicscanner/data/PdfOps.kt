@@ -22,16 +22,9 @@ import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import java.io.IOException
-
-/** Dónde se coloca la firma o la nota dentro de la página. */
-enum class Place(val label: String) {
-    BOTTOM_LEFT("Abajo izquierda"),
-    BOTTOM_CENTER("Abajo centro"),
-    BOTTOM_RIGHT("Abajo derecha"),
-    TOP("Arriba"),
-}
 
 /**
  * Operaciones sobre PDF. Todas son bloqueantes: llamarlas fuera del hilo principal.
@@ -269,31 +262,37 @@ object PdfOps {
         }
     }
 
-    /** Estampa la imagen de la firma (fondo transparente) en una página. */
-    fun sign(input: File, out: File, signature: Bitmap, pageIndex: Int, place: Place) {
+    /**
+     * Estampa la imagen de la firma en una página. (x, y) es su centro y `width` su ancho, en proporción
+     * a la página tal como se ve (0..1, desde arriba a la izquierda).
+     */
+    fun sign(input: File, out: File, signature: Bitmap, pageIndex: Int, x: Float, y: Float, width: Float) {
         PDDocument.load(input).use { doc ->
             require(pageIndex in 0 until doc.numberOfPages) { "Esa página no existe" }
-            val page = doc.getPage(pageIndex)
-            val box = page.cropBox
             val image = LosslessFactory.createFromImage(doc, signature)
-            val margin = 36f
-            var w = box.width * 0.35f
-            var h = w * signature.height / signature.width
-            val maxH = box.height * 0.15f
-            if (h > maxH) {
-                w *= maxH / h
-                h = maxH
-            }
-            val x = when (place) {
-                Place.BOTTOM_LEFT -> box.lowerLeftX + margin
-                Place.BOTTOM_CENTER, Place.TOP -> box.lowerLeftX + (box.width - w) / 2
-                Place.BOTTOM_RIGHT -> box.upperRightX - margin - w
-            }
-            val y = if (place == Place.TOP) box.upperRightY - margin - h else box.lowerLeftY + margin
-            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use {
-                it.drawImage(image, x, y, w, h)
+            drawOnPage(doc, doc.getPage(pageIndex)) { cs, pageW, pageH ->
+                val w = pageW * width
+                val h = w * signature.height / signature.width
+                cs.drawImage(image, pageW * x - w / 2, pageH * (1 - y) - h / 2, w, h)
             }
             doc.save(out)
+        }
+    }
+
+    /** Dibuja sobre la página como se ve: aunque esté girada, el origen es abajo a la izquierda y lo dibujado sale derecho. */
+    private fun drawOnPage(doc: PDDocument, page: PDPage, draw: (cs: PDPageContentStream, width: Float, height: Float) -> Unit) {
+        val box = page.cropBox
+        val rotation = (page.rotation % 360 + 360) % 360
+        val matrix = when (rotation) {
+            90 -> Matrix(0f, 1f, -1f, 0f, box.upperRightX, box.lowerLeftY)
+            180 -> Matrix(-1f, 0f, 0f, -1f, box.upperRightX, box.upperRightY)
+            270 -> Matrix(0f, -1f, 1f, 0f, box.lowerLeftX, box.upperRightY)
+            else -> Matrix(1f, 0f, 0f, 1f, box.lowerLeftX, box.lowerLeftY)
+        }
+        val sideways = rotation == 90 || rotation == 270
+        PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+            cs.transform(matrix)
+            if (sideways) draw(cs, box.height, box.width) else draw(cs, box.width, box.height)
         }
     }
 
@@ -302,21 +301,18 @@ object PdfOps {
         require(text.isNotBlank()) { "Escribe la nota" }
         PDDocument.load(input).use { doc ->
             require(pageIndex in 0 until doc.numberOfPages) { "Esa página no existe" }
-            val page = doc.getPage(pageIndex)
-            val box = page.cropBox
             val font = PDType1Font.HELVETICA_BOLD
             val size = 12f
             val margin = 36f
-            val lines = wrap(sanitize(text, font), font, size, box.width - 2 * margin)
             val leading = size * 1.3f
-            val startY = if (top) box.upperRightY - margin - size
-            else box.lowerLeftY + margin + leading * (lines.size - 1)
-            PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+            drawOnPage(doc, doc.getPage(pageIndex)) { cs, width, height ->
+                val lines = wrap(sanitize(text, font), font, size, width - 2 * margin)
+                val startY = if (top) height - margin - size else margin + leading * (lines.size - 1)
                 cs.beginText()
                 cs.setFont(font, size)
                 @Suppress("DEPRECATION")
                 cs.setNonStrokingColor(200, 30, 30)
-                cs.newLineAtOffset(box.lowerLeftX + margin, startY)
+                cs.newLineAtOffset(margin, startY)
                 lines.forEachIndexed { i, line ->
                     if (i > 0) cs.newLineAtOffset(0f, -leading)
                     cs.showText(line)

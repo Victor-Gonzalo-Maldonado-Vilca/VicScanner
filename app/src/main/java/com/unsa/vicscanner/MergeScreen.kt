@@ -14,34 +14,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +48,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
@@ -76,7 +66,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** "Unir PDF": elegir documentos y fotos, ordenarlos y juntarlos en un archivo. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MergeScreen(
     library: PdfLibrary,
@@ -169,7 +159,7 @@ fun MergeScreen(
                     out.length() < before -> "${formatSize(before)} → ${formatSize(out.length())}"
                     else -> "${formatSize(out.length())} (no se pudo reducir más)"
                 }
-                state.result = Merged(out.name, "$pages páginas · $size")
+                state.result = Done(out.name, "$pages páginas · $size")
             } catch (e: OutOfMemoryError) {
                 context.toast("No hay memoria suficiente para unir archivos tan grandes")
             } catch (e: Exception) {
@@ -329,11 +319,12 @@ fun MergeScreen(
         )
     } }
 
-    state.result?.let { merged ->
-        MergedSheet(
-            merged = merged,
-            onOpen = { state.result = null; onOpen(merged.name) },
-            onShare = { library.docs.firstOrNull { it.name == merged.name }?.let { context.sharePdf(it.file) } },
+    state.result?.let { done ->
+        ResultSheet(
+            title = "PDF unido",
+            done = done,
+            library = library,
+            onOpen = { state.result = null; onOpen(it) },
             onHome = { state.result = null; onHome() },
             onDismiss = {
                 state.result = null
@@ -402,39 +393,4 @@ private fun UnlockDialog(doc: PdfDoc, onUnlocked: (PdfDoc) -> Unit, onDismiss: (
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MergedSheet(
-    merged: Merged,
-    onOpen: () -> Unit,
-    onShare: () -> Unit,
-    onHome: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(Icons.Outlined.CheckCircle, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(10.dp))
-            Text("PDF unido", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text(merged.name, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
-            Text(merged.detail, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(18.dp))
-            PrimaryButton("Abrir PDF", onClick = onOpen, icon = Icons.Outlined.Visibility, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            Row {
-                SecondaryButton("Compartir", Icons.Outlined.Share, onShare, Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                SecondaryButton("Ver en Inicio", Icons.Outlined.Home, onHome, Modifier.weight(1f))
-            }
-        }
-    }
 }

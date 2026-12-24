@@ -52,12 +52,6 @@ import com.unsa.vicscanner.data.PdfDoc
 /** Cuántos PDF recientes se ofrecen directamente en cada herramienta. */
 const val RECENT_DOCS = 5
 
-/** Los PDF que muestra una herramienta: los elegidos que no son recientes y los últimos que se pueden usar. */
-fun quickDocs(docs: List<PdfDoc>, selected: List<String>, usable: (PdfDoc) -> Boolean): List<PdfDoc> {
-    val recent = docs.filter(usable).take(RECENT_DOCS)
-    return selected.mapNotNull { name -> docs.firstOrNull { it.name == name } }.filter { it !in recent } + recent
-}
-
 /** Todos los PDF de la app, con buscador. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

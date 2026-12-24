@@ -32,7 +32,7 @@ enum class Tool(
     VIEW("ver", "Visualizar PDF", Icons.Outlined.Visibility, "Abrir", "Lee y amplía", ToolGroup.TOOLS),
     COMPRESS("comprimir", "Comprimir", Icons.Outlined.Compress, "Comprimir", "Reduce el tamaño", ToolGroup.TOOLS),
     IMAGES("imagenes", "Imágenes a PDF", Icons.Outlined.Image, "Crear PDF", "Desde tu galería", ToolGroup.TOOLS),
-    SIGN("firmar", "Firmar PDF", Icons.Outlined.Draw, "Firmar", "Dibuja tu firma", ToolGroup.SECURITY),
+    SIGN("firmar", "Firmar PDF", Icons.Outlined.Draw, "Firmar", "Dibujo o foto", ToolGroup.SECURITY),
     ROTATE("rotar", "Rotar páginas", Icons.AutoMirrored.Outlined.RotateRight, "Rotar", "Gira el documento", ToolGroup.TOOLS),
     PROTECT("proteger", "Proteger PDF", Icons.Outlined.Lock, "Proteger", "Ponle contraseña", ToolGroup.SECURITY);
 

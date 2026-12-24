@@ -18,7 +18,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
-import com.unsa.vicscanner.data.Place
+import com.unsa.vicscanner.data.SignatureImage
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -236,28 +236,64 @@ class PdfOpsTest {
         assertEquals(PdfRender.pageSizes(big), PdfRender.pageSizes(small))
     }
 
+    /** Una firma mitad roja (izquierda) y mitad azul: así se ve también si sale girada. */
     @Test
-    fun firmar_estampa_la_firma_en_la_pagina() {
-        val a = TestPdfs.make(f("a.pdf"), 2, "CONTRATO")
-        val firma = Bitmap.createBitmap(400, 160, Bitmap.Config.ARGB_8888)
-        Canvas(firma).drawLine(10f, 150f, 390f, 10f, Paint().apply { color = Color.rgb(16, 35, 63); strokeWidth = 12f })
-        val out = f("firmado.pdf")
-        PdfOps.sign(a, out, firma, 1, Place.BOTTOM_RIGHT)
-        assertEquals(2, PdfOps.pageCount(out))
-        assertTrue(text(out).contains("CONTRATO pagina 2"))
-        // La esquina inferior derecha de la página 2 ya no es toda blanca; la página 1 sigue igual
-        fun inkBottomRight(file: File, page: Int): Int {
-            val bmp = PdfRender.renderPage(file, page, 595)
-            var dark = 0
-            for (x in 330 until 570 step 2) for (y in 690 until 815 step 2) {
-                if (Color.red(bmp.getPixel(x, y)) < 128) dark++
-            }
-            return dark
+    fun firmar_en_cualquier_lugar_y_derecha_aunque_la_pagina_este_girada() {
+        val firma = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.RED)
+            Canvas(this).drawRect(100f, 0f, 200f, 100f, Paint().apply { color = Color.BLUE })
         }
-        assertEquals(0, inkBottomRight(a, 1))
-        assertEquals(0, inkBottomRight(out, 0))
-        assertTrue("debe haber tinta de la firma", inkBottomRight(out, 1) > 20)
-        assertThrows(IllegalArgumentException::class.java) { PdfOps.sign(a, f("x.pdf"), firma, 5, Place.BOTTOM_LEFT) }
+        for (degrees in listOf(0, 90, 180, 270)) {
+            val a = f("a$degrees.pdf")
+            PdfOps.rotate(TestPdfs.make(f("base.pdf"), 2, "CONTRATO"), a, degrees)
+            val out = f("firmado$degrees.pdf")
+            PdfOps.sign(a, out, firma, 1, x = 0.6f, y = 0.7f, width = 0.4f)
+            assertEquals(2, PdfOps.pageCount(out))
+            val bmp = PdfRender.renderPage(out, 1, 600)
+            val halfH = 0.4f * 600 / 2 / 2
+            fun at(dx: Float, dy: Float) = bmp.getPixel((600 * 0.6f + dx).toInt(), (bmp.height * 0.7f + dy).toInt())
+            for (dy in listOf(-halfH + 5, halfH - 5)) {
+                assertEquals("$degrees izquierda", Color.RED, at(-115f, dy))
+                assertEquals("$degrees derecha", Color.BLUE, at(115f, dy))
+            }
+            for ((dx, dy) in listOf(-126f to 0f, 126f to 0f, 0f to halfH + 6, 0f to -halfH - 6)) {
+                assertFalse("$degrees no se sale", at(dx, dy) in setOf(Color.RED, Color.BLUE))
+            }
+            val other = PdfRender.renderPage(out, 0, 600)
+            assertFalse("la otra página sigue igual", other.getPixel(300, (other.height * 0.7f).toInt()) in setOf(Color.RED, Color.BLUE))
+        }
+        assertThrows(IllegalArgumentException::class.java) { PdfOps.sign(f("a0.pdf"), f("x.pdf"), firma, 5, 0.5f, 0.5f, 0.3f) }
+    }
+
+    @Test
+    fun foto_de_una_firma_pierde_el_papel() {
+        val cut = SignatureImage.removePaper(TestPdfs.paperSignature())!!
+        // Se recorta a la firma (de 300,350 a 900,500, más el margen)
+        assertTrue("${cut.width}x${cut.height}", cut.width in 600..660 && cut.height in 150..200)
+        assertEquals("papel claro, transparente", 0, Color.alpha(cut.getPixel(5, 5)))
+        assertEquals("papel en sombra, transparente", 0, Color.alpha(cut.getPixel(cut.width - 6, 5)))
+        val ink = (0 until cut.height).count { Color.alpha(cut.getPixel(cut.width / 4, it)) > 200 }
+        assertTrue("la tinta queda: $ink", ink in 8..20)
+        val blank = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        assertEquals("sin tinta no hay firma", null, SignatureImage.removePaper(blank))
+    }
+
+    @Test
+    fun anotar_sale_derecho_en_paginas_giradas() {
+        val a = f("girada.pdf")
+        PdfOps.rotate(TestPdfs.make(f("base.pdf"), 1, "DOC"), a, 90)
+        val out = f("nota.pdf")
+        PdfOps.annotate(a, out, 0, "Nota de prueba bastante larga", top = true)
+        val bmp = PdfRender.renderPage(out, 0, 842)
+        val red = mutableListOf<Pair<Int, Int>>()
+        for (x in 0 until bmp.width) for (y in 0 until bmp.height) {
+            val p = bmp.getPixel(x, y)
+            if (Color.red(p) > 150 && Color.green(p) < 90 && Color.blue(p) < 90) red += x to y
+        }
+        assertTrue("hay nota", red.size > 50)
+        val w = red.maxOf { it.first } - red.minOf { it.first }
+        val h = red.maxOf { it.second } - red.minOf { it.second }
+        assertTrue("horizontal y arriba: $w x $h", w > h * 4 && red.maxOf { it.second } < 80)
     }
 
     @Test

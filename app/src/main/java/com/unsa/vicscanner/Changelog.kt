@@ -34,6 +34,15 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("2.0", "Todas las herramientas renovadas", listOf(
+        "Firmar PDF: dibuja la firma o usa una foto; la app le quita el fondo del papel.",
+        "Coloca la firma donde quieras: arrástrala sobre la página y cambia su tamaño.",
+        "Visualizar, Comprimir, Rotar, Proteger e Imágenes a PDF tienen el diseño de Unir y Dividir.",
+        "Comprimir conserva el texto en Alta calidad y Media.",
+        "Rotar puede girar solo algunas páginas, y Proteger pide repetir la contraseña.",
+        "Imágenes a PDF muestra las fotos: puedes ordenarlas y quitar una sola.",
+        "Las firmas y las notas salen derechas también en páginas giradas.",
+    )),
     Release("1.9", "Dividir PDF renovado", listOf(
         "Los rangos se revisan mientras escribes y el botón dice cuántos PDF se crearán.",
         "Puedes ponerle un nombre base a las partes y ver antes cómo se llamarán.",

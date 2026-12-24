@@ -115,7 +115,12 @@ private class StripDrag(val names: SnapshotStateList<String>, val row: LazyListS
  * o tocando uno y usando sus flechas.
  */
 @Composable
-fun OrderStrip(names: SnapshotStateList<String>, enabled: Boolean) {
+fun OrderStrip(
+    names: SnapshotStateList<String>,
+    enabled: Boolean,
+    label: (String) -> String = { it },
+    thumb: (@Composable (String) -> Unit)? = null,
+) {
     val row = rememberLazyListState()
     val state = remember(names, row) { StripDrag(names, row) }
     val haptics = LocalHapticFeedback.current
@@ -173,7 +178,8 @@ fun OrderStrip(names: SnapshotStateList<String>, enabled: Boolean) {
         itemsIndexed(names, key = { _, name -> name }) { index, name ->
             val dragged = state.dragging == name
             Chip(
-                name = name,
+                name = label(name),
+                thumb = thumb?.let { { it(name) } },
                 position = index + 1,
                 total = names.size,
                 active = active == name,
@@ -196,6 +202,7 @@ fun OrderStrip(names: SnapshotStateList<String>, enabled: Boolean) {
 @Composable
 private fun Chip(
     name: String,
+    thumb: (@Composable () -> Unit)?,
     position: Int,
     total: Int,
     active: Boolean,
@@ -234,6 +241,7 @@ private fun Chip(
             } else {
                 Spacer(Modifier.width(8.dp))
                 Number(position)
+                if (thumb != null) Box(Modifier.padding(start = 8.dp).size(width = 28.dp, height = 36.dp)) { thumb() }
                 Text(
                     name,
                     fontSize = 12.sp,

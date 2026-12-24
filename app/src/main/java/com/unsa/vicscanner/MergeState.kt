@@ -9,9 +9,6 @@ import androidx.lifecycle.ViewModel
 import com.unsa.vicscanner.data.PdfDoc
 import com.unsa.vicscanner.data.PdfLibrary
 
-/** Resultado de unir: el nombre del PDF y qué contar de él. */
-class Merged(val name: String, val detail: String)
-
 /**
  * Lo que se elige en "Unir PDF". Los recientes, los importados y los elegidos van en listas separadas.
  * Es un ViewModel para que girar el teléfono o cambiar de tema no borre lo elegido ni corte el trabajo.
@@ -25,7 +22,7 @@ class MergeState(library: PdfLibrary) : ViewModel() {
     /** Nombre escrito a mano; null = el sugerido. */
     var customName by mutableStateOf<String?>(null)
     var optimize by mutableStateOf(false)
-    var result by mutableStateOf<Merged?>(null)
+    var result by mutableStateOf<Done?>(null)
 
     /** PDF que esperan su contraseña. */
     val asking = mutableStateListOf<PdfDoc>()

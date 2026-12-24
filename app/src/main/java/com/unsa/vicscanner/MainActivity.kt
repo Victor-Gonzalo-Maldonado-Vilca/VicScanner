@@ -234,51 +234,22 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
                 ),
             ) { entry ->
                 val tool = Tool.byId(entry.arguments?.getString("id"))
-                if (tool == null) {
-                    LaunchedEffect(Unit) { nav.popBackStack() }
-                } else if (tool == Tool.MERGE) {
-                    MergeScreen(
-                        library = library,
-                        quality = prefs.quality,
-                        onBack = { nav.popBackStack() },
-                        onOpen = { name ->
-                            nav.popBackStack()
-                            openViewer(name)
-                        },
-                        onHome = {
-                            nav.popBackStack()
-                            navigateTab(nav, "home")
-                        },
-                    )
-                } else if (tool == Tool.SPLIT) {
-                    SplitScreen(
-                        library = library,
-                        onBack = { nav.popBackStack() },
-                        onOpen = { name ->
-                            nav.popBackStack()
-                            openViewer(name)
-                        },
-                        onHome = {
-                            nav.popBackStack()
-                            navigateTab(nav, "home")
-                        },
-                    )
-                } else {
-                    ToolScreen(
-                        tool = tool,
-                        preselected = entry.arguments?.getString("doc"),
-                        library = library,
-                        quality = prefs.quality,
-                        onBack = { nav.popBackStack() },
-                        onOpen = { name ->
-                            nav.popBackStack()
-                            openViewer(name)
-                        },
-                        onHome = {
-                            nav.popBackStack()
-                            navigateTab(nav, "home")
-                        },
-                    )
+                val back: () -> Unit = { nav.popBackStack() }
+                val open: (String) -> Unit = { name ->
+                    nav.popBackStack()
+                    openViewer(name)
+                }
+                val home: () -> Unit = {
+                    nav.popBackStack()
+                    navigateTab(nav, "home")
+                }
+                when (tool) {
+                    null -> LaunchedEffect(Unit) { nav.popBackStack() }
+                    Tool.MERGE -> MergeScreen(library, prefs.quality, back, open, home)
+                    Tool.SPLIT -> SplitScreen(library, back, open, home)
+                    Tool.IMAGES -> ImagesScreen(library, prefs.quality, back, open, home)
+                    Tool.SIGN -> SignScreen(entry.arguments?.getString("doc"), library, back, open, home)
+                    Tool.VIEW, Tool.COMPRESS, Tool.ROTATE, Tool.PROTECT -> ToolScreen(tool, library, back, open, home)
                 }
             }
         }

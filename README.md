@@ -8,7 +8,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
   <img src="docs/capturas/visor.png" width="240" alt="Visor de un PDF de cuatro páginas">
 </p>
 <p>
-  <img src="docs/capturas/firmar.png" width="240" alt="Firmar un PDF dibujando con el dedo">
+  <img src="docs/capturas/firmar.png" width="240" alt="Colocar la firma sobre la página">
   <img src="docs/capturas/camara.png" width="240" alt="Cámara para fotografiar documentos">
   <img src="docs/capturas/oscuro.png" width="240" alt="Inicio con el tema oscuro">
 </p>
@@ -22,14 +22,14 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 **Crear PDF**
 - Escanear con detección de bordes, recorte y filtros (escáner de documentos de Google)
 - Tomar fotos con la cámara de la app: cada foto es una página, y puedes revisarlas y quitar las que salieron mal. Se conservan hasta que crees el PDF o las descartes
-- Convertir imágenes de la galería
+- Convertir imágenes de la galería, ordenándolas antes
 
 **Herramientas**
 - Unir varios PDF y fotos: reordenarlos, verlos antes, incluir los que tienen contraseña y reducir el tamaño
 - Dividir por rangos (`1-3, 4-6, 7`) o en páginas sueltas, con vista previa de los nombres
-- Comprimir (las páginas pasan a ser imágenes, así que el texto deja de ser seleccionable)
-- Firmar dibujando con el dedo
-- Rotar páginas
+- Comprimir en tres niveles: los dos primeros conservan el texto; en el máximo, cada página pasa a ser una imagen
+- Firmar con un dibujo o con una foto de tu firma (se le quita el fondo del papel), en el lugar y tamaño que quieras
+- Rotar todas las páginas o solo algunas
 - Proteger con contraseña
 
 **Organizar y editar**
@@ -66,7 +66,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 59 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 66 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -103,7 +103,15 @@ app/src/main/java/com/unsa/vicscanner/
 ├── OrderStrip.kt        tira para cambiar el orden al unir
 ├── DocPicker.kt         elegir PDF: recientes y lista completa
 ├── DocPreview.kt        vista previa al mantener pulsado
-├── ToolScreens.kt       herramientas PDF
+├── PickScreen.kt        base común: elegir un PDF, importarlo y panel inferior
+├── PickState.kt         lo elegido y lo importado en cada herramienta
+├── ToolScreen.kt        visualizar, comprimir, rotar y proteger
+├── ToolState.kt         opciones de esas cuatro herramientas
+├── ImagesScreen.kt      imágenes a PDF
+├── SignScreen.kt        firmar: elegir, dibujar o usar foto, y colocar
+├── SignState.kt         firma, posición y tamaño
+├── ResultSheet.kt       panel al terminar: abrir, compartir, ver en Inicio
+├── ToolScreens.kt       pestaña Funciones
 ├── ViewerScreen.kt      visor, edición y notas
 ├── PageSorter.kt        ordenar páginas
 ├── PageViewer.kt        página completa con zoom

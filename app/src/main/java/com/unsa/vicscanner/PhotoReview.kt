@@ -51,7 +51,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-private fun Photo(file: File, maxDim: Int, description: String, scale: ContentScale, modifier: Modifier = Modifier) {
+fun Photo(file: File, maxDim: Int, description: String?, scale: ContentScale, modifier: Modifier = Modifier) {
     val bitmap by produceState<Bitmap?>(null, file, maxDim) {
         value = withContext(Dispatchers.IO) { runCatching { Images.decode(file, maxDim) }.getOrNull() }
     }
