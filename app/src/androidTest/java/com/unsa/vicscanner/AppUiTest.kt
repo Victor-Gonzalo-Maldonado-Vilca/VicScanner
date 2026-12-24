@@ -49,6 +49,7 @@ import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
 import com.unsa.vicscanner.data.ScanQuality
+import com.unsa.vicscanner.data.UserException
 import com.unsa.vicscanner.data.formatSize
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -133,12 +134,32 @@ class AppUiTest {
     fun inicio_muestra_archivos_reales_y_busca() {
         rule.onNodeWithText("Informe.pdf").assertIsDisplayed()
         rule.onNodeWithText("Notas.pdf").assertIsDisplayed()
-        assertTrue("debe mostrar el número real de páginas", exists("· 3 pág.", substring = true))
+        assertTrue("debe mostrar el número real de páginas", exists("3 pág. · ", substring = true))
         rule.onNodeWithTag("buscar").performTextInput("nota")
         rule.waitUntil(5_000) { !exists("Informe.pdf") }
         rule.onNodeWithText("Notas.pdf").assertIsDisplayed()
         rule.onNodeWithTag("buscar").performTextReplacement("zzz")
         waitText("No hay archivos que coincidan.")
+        rule.onNodeWithContentDescription("Borrar búsqueda").performClick()
+        waitText("Informe.pdf")
+    }
+
+    @Test
+    fun inicio_sin_documentos_explica_como_empezar() {
+        scenario.close()
+        docs.listFiles()!!.forEach { it.delete() }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Aún no tienes documentos")
+        rule.onNodeWithText("Escanear documento").assertIsDisplayed()
+        assertTrue("sin documentos no hay nada que buscar", rule.onAllNodes(hasTestTag("buscar")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun los_avisos_de_error_no_muestran_textos_tecnicos() {
+        assertEquals("No se pudo abrir: el archivo no es un PDF", failure("No se pudo abrir", UserException("el archivo no es un PDF")))
+        assertEquals("No se pudo unir. Inténtalo de nuevo", failure("No se pudo unir", IllegalStateException("Expected token 0x4f")))
+        val full = java.io.IOException("write failed", android.system.ErrnoException("write", android.system.OsConstants.ENOSPC))
+        assertEquals("No se pudo guardar: no queda espacio en el teléfono", failure("No se pudo guardar", full))
     }
 
     @Test
@@ -186,7 +207,7 @@ class AppUiTest {
         rule.onNodeWithContentDescription("Cambiar vista").performClick()
         waitText("1 de 3")
         rule.onNodeWithContentDescription("Atrás").performClick()
-        waitText("Archivos Recientes")
+        waitText("Mis documentos")
     }
 
     @Test
@@ -226,14 +247,20 @@ class AppUiTest {
         waitText("1 de 3")
         rule.onNodeWithText("Editar").performClick()
         rule.onNodeWithTag("pagina_2").performClick()
-        waitText("1 página(s) seleccionada(s)")
-        rule.onNodeWithText("Eliminar", substring = true).performClick()
+        waitText("1 página seleccionada")
+        rule.onNodeWithText("Eliminar").performClick()
+        waitText("¿Eliminar 1 página?")
+        rule.onNodeWithText("Cancelar").performClick()
+        rule.waitUntil(5_000) { !exists("¿Eliminar 1 página?") }
+        assertEquals("cancelar no borra nada", 3, pages("Informe.pdf"))
+        rule.onNodeWithText("Eliminar").performClick()
+        rule.onNode(hasText("Eliminar") and hasAnyAncestor(isDialog())).performClick()
         waitText("1 de 2")
         assertEquals(2, pages("Informe.pdf"))
         assertFalse(text("Informe.pdf").contains("INFORME pagina 2"))
 
         rule.onNodeWithTag("pagina_1").performClick()
-        waitText("1 página(s) seleccionada(s)")
+        waitText("1 página seleccionada")
         rule.onNodeWithText("Rotar", substring = true).performClick()
         rule.waitUntil(15_000) { runCatching { rotations("Informe.pdf") }.getOrNull() == listOf(90, 0) }
         rule.onNodeWithText("Listo").performClick()
@@ -567,7 +594,7 @@ class AppUiTest {
         assertEquals(5, pages("Ligero.pdf"))
         assertTrue("el texto sigue siendo texto", text("Ligero.pdf").contains("INFORME pagina 3"))
         rule.onNodeWithText("Ver en Inicio").performClick()
-        waitText("Archivos Recientes")
+        waitText("Mis documentos")
         waitText("Ligero.pdf")
     }
 
@@ -629,7 +656,7 @@ class AppUiTest {
         waitText("Dividir en 2 PDFs")
         waitText("Generará: Informe_parte_1-2.pdf, Informe_parte_3.pdf")
         apply()
-        waitText("Archivos Recientes")
+        waitText("Mis documentos")
         waitText("Informe_parte_1-2.pdf")
         waitText("Informe_parte_3.pdf")
         assertEquals(2, pages("Informe_parte_1-2.pdf"))
@@ -967,9 +994,9 @@ class AppUiTest {
         waitText("Apunta al documento y toma la foto")
         Thread.sleep(2500) // la cámara tarda en abrirse
         rule.onNodeWithTag("obturador").performClick()
-        waitText("1 página(s) capturada(s)", 30_000)
+        waitText("1 página capturada", 30_000)
         rule.onNodeWithTag("obturador").performClick()
-        waitText("2 página(s) capturada(s)", 30_000)
+        waitText("2 páginas capturadas", 30_000)
         rule.onNodeWithText("Crear PDF (2)").performClick()
         waitText("1 de 2", 60_000)
         val created = docs.listFiles()!!.single { it.name.startsWith("Escaneo_") }
@@ -986,7 +1013,7 @@ class AppUiTest {
         Thread.sleep(2500)
         for (n in 1..3) {
             rule.onNodeWithTag("obturador").performClick()
-            waitText("$n página(s) capturada(s)", 30_000)
+            waitText(countOf(n, "página capturada", "páginas capturadas"), 30_000)
         }
         fun photos() = CameraPhotos.dir(context).listFiles()!!.map { it.name }.sorted()
         val before = photos()
@@ -1022,18 +1049,18 @@ class AppUiTest {
         Thread.sleep(2500)
         for (n in 1..2) {
             rule.onNodeWithTag("obturador").performClick()
-            waitText("$n página(s) capturada(s)", 30_000)
+            waitText(countOf(n, "página capturada", "páginas capturadas"), 30_000)
         }
         rule.onNodeWithText("Ajustes").performClick()
         waitText("Tema")
         rule.onNodeWithText("Cámara").performClick()
-        waitText("2 página(s) capturada(s)")
+        waitText("2 páginas capturadas")
 
         scenario.close()
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitText("Informe.pdf")
         rule.onNodeWithText("Cámara").performClick()
-        waitText("2 página(s) capturada(s)")
+        waitText("2 páginas capturadas")
         rule.onNodeWithText("Crear PDF (2)").performClick()
         waitText("1 de 2", 60_000)
         assertEquals("al crear el PDF ya no quedan fotos sueltas", 0, CameraPhotos.dir(context).listFiles()!!.size)
@@ -1105,7 +1132,7 @@ class AppUiTest {
         waitText("1 de 4")
         assertEquals(4, pages("Recibido.pdf"))
         rule.onNodeWithContentDescription("Atrás").performClick()
-        waitText("Archivos Recientes")
+        waitText("Mis documentos")
 
         openFromOutside(outside)
         waitText("1 de 4")
@@ -1118,7 +1145,7 @@ class AppUiTest {
         openFromOutside(fake)
         Thread.sleep(2_000)
         assertEquals(3, docs.listFiles()!!.size)
-        waitText("Archivos Recientes")
+        waitText("Mis documentos")
     }
 
     /* ---------- Ajustes ---------- */
@@ -1137,12 +1164,12 @@ class AppUiTest {
     fun ajustes_guarda_tema_y_calidad() {
         rule.onNodeWithText("Ajustes").performClick()
         waitText("Tema")
-        rule.onNodeWithText("Oscuro").performClick()
-        rule.onNodeWithText("Baja (archivos más ligeros)").performClick()
+        rule.onNodeWithText("Oscuro").performScrollTo().performClick()
+        rule.onNodeWithText("Baja").performScrollTo().performClick()
         rule.waitForIdle()
         val sp = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
         assertEquals("DARK", sp.getString("theme", null))
         assertEquals("LOW", sp.getString("quality", null))
-        waitText("3 documento(s)", 5_000, substring = true)
+        waitText("3 documentos · ", 5_000, substring = true)
     }
 }

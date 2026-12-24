@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -54,20 +56,20 @@ fun PrimaryButton(
     enabled: Boolean = true,
     working: Boolean = false,
 ) {
-    Button(onClick = onClick, enabled = enabled, shape = ButtonShape, modifier = modifier.height(54.dp)) {
+    Button(onClick = onClick, enabled = enabled, shape = ButtonShape, modifier = modifier.heightIn(min = 54.dp)) {
         when {
             working -> CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
             icon != null -> Icon(icon, null, Modifier.size(22.dp))
         }
         if (working || icon != null) Spacer(Modifier.width(10.dp))
-        Text(if (working) "Procesando…" else text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(if (working) "Procesando…" else text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
 /** Botón secundario, con borde. */
 @Composable
 fun SecondaryButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick = onClick, shape = ButtonShape, modifier = modifier.height(50.dp)) {
+    OutlinedButton(onClick = onClick, shape = ButtonShape, modifier = modifier.heightIn(min = 50.dp)) {
         Icon(icon, null, Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -82,7 +84,7 @@ fun DashedButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier:
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(12.dp),
-        modifier = modifier.height(50.dp).drawBehind {
+        modifier = modifier.heightIn(min = 50.dp).drawBehind {
             val stroke = 1.dp.toPx()
             val dash = 5.dp.toPx()
             drawRoundRect(
@@ -135,7 +137,7 @@ fun ActionTile(
 /** Opciones de las que se elige una, repartidas en todo el ancho. */
 @Composable
 fun OptionBar(labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEachIndexed { i, label ->
             val selected = i == selectedIndex
             Surface(
@@ -144,9 +146,9 @@ fun OptionBar(labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit)
                 shape = RoundedCornerShape(12.dp),
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp).fillMaxHeight(),
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 3.dp, vertical = 6.dp)) {
                     Text(
                         label,
                         fontSize = 13.sp,

@@ -148,7 +148,7 @@ private fun PlaceSignature(state: SignState, doc: PdfDoc, onBack: () -> Unit) {
     }
 
     fun loadPhoto(uri: Uri) = usePhoto({
-        val file = Images.copyToCache(context, listOf(uri)).firstOrNull() ?: throw IllegalArgumentException("no se pudo leer la foto")
+        val file = Images.copyToCache(context, listOf(uri)).firstOrNull() ?: throw com.unsa.vicscanner.data.UserException("no se pudo leer la foto")
         withContext(Dispatchers.IO) { try { Images.decode(file, 1400) } finally { file.delete() } }
     }, clean = true)
 

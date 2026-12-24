@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -118,9 +117,9 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val showBars = route in tabs.map { it.route }
 
-    // Iconos de la barra de estado: blancos sobre la cámara y el visor (fondo oscuro siempre) y en tema oscuro
+    // Iconos de la barra de estado: blancos sobre la cámara (fondo oscuro siempre) y en tema oscuro
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val lightStatusIcons = darkTheme || route == "camera" || route == "viewer/{name}"
+    val lightStatusIcons = darkTheme || route == "camera"
     SideEffect {
         context.findActivity()?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !lightStatusIcons
@@ -149,10 +148,10 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
                 try {
                     val file = library.importUri(pdf.uri, PdfLibrary.timestampName("Escaneo"))
                     library.refresh()
-                    context.toast("Escaneo guardado (${pdf.pageCount} página(s))")
+                    context.toast("Escaneo guardado (${countOf(pdf.pageCount, "página")})")
                     openViewer(file.name)
                 } catch (e: Exception) {
-                    context.toast("No se pudo guardar el escaneo: ${e.message}")
+                    context.toast(failure("No se pudo guardar el escaneo", e))
                 }
             }
         }
@@ -168,7 +167,7 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
             GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
                 .addOnSuccessListener { scanLauncher.launch(IntentSenderRequest.Builder(it).build()) }
                 .addOnFailureListener {
-                    context.toast("El escáner de Google no está disponible: ${it.message}. Usa la pestaña Cámara.")
+                    context.toast("El escáner de Google no está disponible ahora. Puedes usar la pestaña Cámara")
                 }
         }
     }
@@ -176,17 +175,6 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = { if (showBars) BottomBar(nav, route) },
-        floatingActionButton = {
-            if (route == "home") {
-                FloatingActionButton(
-                    onClick = { navigateTab(nav, "camera") },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Icon(Icons.Outlined.CameraAlt, "Abrir cámara")
-                }
-            }
-        },
     ) { padding ->
         NavHost(nav, startDestination = "home") {
             composable("home") {
@@ -273,7 +261,7 @@ private fun BottomBar(nav: NavHostController, current: String?) {
                 selected = current == tab.route,
                 onClick = { navigateTab(nav, tab.route) },
                 icon = { Icon(tab.icon, null) },
-                label = { Text(tab.label, maxLines = 1) },
+                label = { Text(tab.label, softWrap = false, maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = colors.primary,
                     selectedTextColor = colors.primary,

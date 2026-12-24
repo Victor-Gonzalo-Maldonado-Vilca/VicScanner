@@ -45,10 +45,7 @@ fun ToolsScreen(padding: PaddingValues, onTool: (Tool) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Text("Herramientas PDF", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("Gestión y edición local de documentos", fontSize = 14.sp, color = muted)
-            }
+            ScreenTitle("Herramientas PDF", "Elige qué quieres hacer con tus documentos")
         }
         ToolGroup.entries.forEach { group ->
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -86,12 +83,12 @@ private fun ToolCard(tool: Tool, onClick: () -> Unit) {
                 Box(contentAlignment = Alignment.Center) { Icon(tool.icon, null, Modifier.size(22.dp)) }
             }
             Spacer(Modifier.height(8.dp))
-            Text(tool.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tool.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 tool.summary,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

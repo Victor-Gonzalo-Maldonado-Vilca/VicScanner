@@ -95,7 +95,7 @@ abstract class PickState(library: PdfLibrary) : ViewModel() {
             } catch (e: OutOfMemoryError) {
                 app.toast("No hay memoria suficiente para este archivo")
             } catch (e: Exception) {
-                app.toast("No se pudo $verb: ${e.message ?: e.javaClass.simpleName}")
+                app.toast(failure("No se pudo $verb", e))
             } finally {
                 working = false
             }

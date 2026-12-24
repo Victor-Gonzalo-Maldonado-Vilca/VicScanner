@@ -5,13 +5,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-enum class ThemeMode(val label: String) { AUTO("Automático (sigue al sistema)"), LIGHT("Claro"), DARK("Oscuro") }
+enum class ThemeMode(val label: String, val detail: String? = null) {
+    AUTO("Automático", "Igual que el teléfono"),
+    LIGHT("Claro"),
+    DARK("Oscuro"),
+}
 
 /** Calidad con la que se guardan las fotos dentro del PDF. */
-enum class ScanQuality(val label: String, val maxDim: Int, val jpeg: Float) {
-    HIGH("Alta", 2600, 0.92f),
-    MEDIUM("Media", 2000, 0.82f),
-    LOW("Baja (archivos más ligeros)", 1400, 0.65f),
+enum class ScanQuality(val label: String, val detail: String, val maxDim: Int, val jpeg: Float) {
+    HIGH("Alta", "Más nitidez, archivos más pesados", 2600, 0.92f),
+    MEDIUM("Media", "Recomendada para la mayoría", 2000, 0.82f),
+    LOW("Baja", "Archivos más ligeros", 1400, 0.65f),
 }
 
 /** Ajustes guardados en el dispositivo. */

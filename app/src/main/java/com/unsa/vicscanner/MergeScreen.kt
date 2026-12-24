@@ -123,7 +123,7 @@ fun MergeScreen(
                     state.import(doc)
                     if (doc.locked) ask(doc)
                 } catch (e: Exception) {
-                    context.toast("No se pudo importar: ${e.message}")
+                    context.toast(failure("No se pudo importar", e))
                 }
             }
             state.working = false
@@ -138,7 +138,7 @@ fun MergeScreen(
             state.working = true
             try {
                 val lost = list.firstOrNull { !it.file.exists() }
-                require(lost == null) { "ya no se encuentra \"${lost?.name}\"" }
+                if (lost != null) throw com.unsa.vicscanner.data.UserException("ya no se encuentra \"${lost.name}\"")
                 var before = 0L
                 val out = withContext(Dispatchers.IO) {
                     val out = library.newFile(outName)
@@ -163,7 +163,7 @@ fun MergeScreen(
             } catch (e: OutOfMemoryError) {
                 context.toast("No hay memoria suficiente para unir archivos tan grandes")
             } catch (e: Exception) {
-                context.toast("No se pudo unir: ${e.message ?: e.javaClass.simpleName}")
+                context.toast(failure("No se pudo unir", e))
             } finally {
                 state.working = false
             }

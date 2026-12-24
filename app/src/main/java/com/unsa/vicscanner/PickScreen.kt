@@ -96,7 +96,7 @@ fun PickScreen(
                     state.notice = "\"$name\" no se puede ${state.verb}: $problem"
                 }
             } catch (e: Exception) {
-                state.notice = "No se pudo importar: ${e.message}"
+                state.notice = failure("No se pudo importar", e)
             }
         }
     }

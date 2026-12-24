@@ -3,7 +3,7 @@
 App Android para escanear documentos y trabajar con PDF desde el teléfono. Gratis y sin anuncios.
 
 <p>
-  <img src="docs/capturas/inicio.png" width="240" alt="Inicio con los archivos recientes">
+  <img src="docs/capturas/inicio.png" width="240" alt="Inicio con las acciones principales y mis documentos">
   <img src="docs/capturas/funciones.png" width="240" alt="Herramientas PDF">
   <img src="docs/capturas/visor.png" width="240" alt="Visor de un PDF de cuatro páginas">
 </p>
@@ -46,7 +46,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 ## Requisitos
 
 - Android 8.0 (API 26) o superior
-- Google Play Services para "Escanear PDF". La primera vez necesita Internet para descargar el escáner. La pestaña Cámara funciona sin él.
+- Google Play Services para "Escanear documento". La primera vez necesita Internet para descargar el escáner. La pestaña Cámara funciona sin él.
 
 ## Compilar
 
@@ -66,7 +66,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 66 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 68 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest

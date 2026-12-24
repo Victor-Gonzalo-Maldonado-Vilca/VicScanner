@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,12 +43,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import com.unsa.vicscanner.data.PdfRender
 import java.io.File
 import kotlin.math.roundToInt
@@ -63,6 +66,14 @@ private const val MAX_PIXELS = 5_600_000f
 @Composable
 fun PageViewer(file: File, pages: Int, startPage: Int, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
+    // Aquí el fondo siempre es oscuro: los iconos de la barra de estado pasan a blanco
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val bars = context.findActivity()?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val before = bars?.isAppearanceLightStatusBars
+        bars?.isAppearanceLightStatusBars = false
+        onDispose { if (before != null) bars.isAppearanceLightStatusBars = before }
+    }
     val pager = rememberPagerState(initialPage = startPage) { pages }
     var zoomed by remember { mutableStateOf(false) }
 

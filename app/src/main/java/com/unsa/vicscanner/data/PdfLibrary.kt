@@ -41,11 +41,16 @@ class PdfLibrary(private val context: Context) {
     var docs by mutableStateOf<List<PdfDoc>>(emptyList())
         private set
 
+    /** false hasta leer la carpeta por primera vez: así no se confunde "cargando" con "vacío". */
+    var loaded by mutableStateOf(false)
+        private set
+
     suspend fun refresh() = withContext(Dispatchers.IO) {
         docs = dir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
             .orEmpty()
             .sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name })
             .map { PdfDoc(it, it.lastModified(), it.length(), PdfRender.pageCount(it)) }
+        loaded = true
     }
 
     /** Devuelve un archivo que no existe todavía, con nombre limpio y terminado en .pdf. */
@@ -85,7 +90,7 @@ class PdfLibrary(private val context: Context) {
             }
             val header = ByteArray(5)
             out.inputStream().use { it.read(header) }
-            require(String(header, Charsets.US_ASCII).startsWith("%PDF")) { "El archivo no es un PDF" }
+            if (!String(header, Charsets.US_ASCII).startsWith("%PDF")) throw UserException("el archivo no es un PDF")
         } catch (e: Exception) {
             out.delete()
             throw e

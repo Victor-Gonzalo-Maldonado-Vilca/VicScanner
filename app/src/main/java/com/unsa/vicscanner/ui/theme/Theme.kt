@@ -2,14 +2,16 @@ package com.unsa.vicscanner.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 
 // Paleta sobria: azul de acento sobre grises azulados
 val Sky = Color(0xFF93C5FD)
-val Night = Color(0xFF172238)
 private val Blue = Color(0xFF2563EB)
 private val Ink = Color(0xFF0F172A)
 
@@ -61,6 +63,17 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF26324A),
 )
 
+/** Letra sin separación extra y con interlineado proporcional: los textos pequeños quedan compactos. */
+private val AppTypography = Typography().run {
+    copy(
+        bodyLarge = bodyLarge.copy(letterSpacing = 0.sp, lineHeight = 1.4.em),
+        bodyMedium = bodyMedium.copy(letterSpacing = 0.sp, lineHeight = 1.4.em),
+        // Los campos de texto pasan de bodyLarge a bodySmall: los dos deben usar la misma unidad o la app se cierra
+        bodySmall = bodySmall.copy(letterSpacing = 0.sp, lineHeight = 1.4.em),
+        labelMedium = labelMedium.copy(letterSpacing = 0.sp),
+    )
+}
+
 @Composable
 fun VicScannerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -68,6 +81,7 @@ fun VicScannerTheme(
 ) {
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
+        typography = AppTypography,
         content = content,
     )
 }

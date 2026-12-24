@@ -62,7 +62,7 @@ fun SplitScreen(library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Uni
                 context.toast("No hay memoria suficiente para dividir este archivo")
             } catch (e: Exception) {
                 files.forEach { it.delete() } // no se dejan partes a medias
-                context.toast("No se pudo dividir: ${e.message ?: e.javaClass.simpleName}")
+                context.toast(failure("No se pudo dividir", e))
             } finally {
                 state.working = false
             }

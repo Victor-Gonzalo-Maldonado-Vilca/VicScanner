@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
@@ -46,8 +45,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -57,14 +54,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
@@ -72,11 +67,10 @@ import com.unsa.vicscanner.data.PdfDoc
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
-import com.unsa.vicscanner.ui.theme.Night
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +83,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var sorting by remember { mutableStateOf(false) }
     var annotating by remember { mutableStateOf(false) }
+    var deletingPages by remember { mutableStateOf(false) }
 
     var fullPage by remember(doc.name) { mutableStateOf<Int?>(null) }
     val gridState = rememberLazyGridState()
@@ -112,7 +107,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                 context.toast(done)
                 onDone()
             } catch (e: Exception) {
-                context.toast("Error: ${e.message}")
+                context.toast(failure("No se pudo guardar el cambio", e))
             } finally {
                 working = false
                 selected = emptySet()
@@ -141,34 +136,25 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
         topBar = {
-            TopAppBar(
-                title = { Text(doc.name, fontSize = 18.sp, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Atrás") }
-                },
-                actions = {
-                    IconButton(onClick = { singleColumn = !singleColumn }) {
-                        Icon(
-                            if (singleColumn) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda,
-                            "Cambiar vista",
-                        )
-                    }
-                    IconButton(onClick = { context.sharePdf(doc.file) }) { Icon(Icons.Outlined.Share, "Compartir") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Night,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White,
-                ),
-            )
+            ToolTopBar(
+                title = doc.name,
+                subtitle = if (needsPassword) "Protegido con contraseña · ${doc.size}" else "${countOf(pages, "página")} · ${doc.size}",
+                onBack = onBack,
+            ) {
+                if (!needsPassword) IconButton(onClick = { singleColumn = !singleColumn }) {
+                    Icon(
+                        if (singleColumn) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda,
+                        "Cambiar vista",
+                    )
+                }
+            }
         },
         bottomBar = {
             BottomPanel {
                 if (editing) {
                     Text(
-                        if (selected.isEmpty()) "Toca las páginas que quieras cambiar"
-                        else "${selected.size} página(s) seleccionada(s)",
+                        if (selected.isEmpty()) "Toca las páginas que quieras rotar o eliminar"
+                        else countOf(selected.size, "página seleccionada", "páginas seleccionadas"),
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -192,10 +178,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                             container = MaterialTheme.colorScheme.errorContainer,
                             content = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f),
-                            onClick = {
-                                val sel = selected
-                                modify("Páginas eliminadas") { i, o -> PdfOps.deletePages(i, o, sel) }
-                            },
+                            onClick = { deletingPages = true },
                         )
                         ActionTile(
                             "Listo",
@@ -208,6 +191,16 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                     }
                 } else {
                     val free = !doc.locked
+                    if (!free) {
+                        Text(
+                            "Los PDF con contraseña solo se pueden ver y compartir",
+                            fontSize = 13.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionTile("Editar", Icons.Outlined.Edit, { editing = true }, Modifier.weight(1f), enabled = free)
                         ActionTile("Ordenar", Icons.Outlined.SwapVert, { sorting = true }, Modifier.weight(1f), enabled = free && pages > 1 && !working)
@@ -238,7 +231,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                     } catch (e: InvalidPasswordException) {
                         false
                     } catch (e: Exception) {
-                        context.toast("Error: ${e.message}")
+                        context.toast(failure("No se pudo abrir", e))
                         false
                     } finally {
                         if (unlocked != out) out.delete()
@@ -288,6 +281,20 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
         }
     }
 
+    if (deletingPages) {
+        val sel = selected
+        DangerDialog(
+            title = "¿Eliminar ${countOf(sel.size, "página")}?",
+            text = "${if (sel.size == 1) "Se quitará" else "Se quitarán"} de \"${doc.name}\". No se puede deshacer.",
+            confirm = "Eliminar",
+            onConfirm = {
+                deletingPages = false
+                modify("Páginas eliminadas") { i, o -> PdfOps.deletePages(i, o, sel) }
+            },
+            onDismiss = { deletingPages = false },
+        )
+    }
+
     if (annotating) {
         var pageText by remember { mutableStateOf("1") }
         var note by remember { mutableStateOf("") }
@@ -295,9 +302,10 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
         val pageNum = pageText.toIntOrNull()
         AlertDialog(
             onDismissRequest = { annotating = false },
-            title = { Text("Anotar") },
+            title = { Text("Añadir una nota") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("El texto se escribe en rojo sobre la página.")
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
@@ -307,7 +315,9 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                     OutlinedTextField(
                         value = pageText,
                         onValueChange = { pageText = it.filter(Char::isDigit).take(4) },
-                        label = { Text("Página (1 a $pages)") },
+                        label = { Text("Página") },
+                        isError = pageNum == null || pageNum !in 1..pages,
+                        supportingText = { Text(if (pages == 1) "Solo hay una página" else "Un número del 1 al $pages") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.testTag("campo_pagina_nota"),

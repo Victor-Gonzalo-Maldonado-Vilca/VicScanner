@@ -29,14 +29,10 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +46,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,10 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.zIndex
-import com.unsa.vicscanner.ui.theme.Night
+import java.io.File
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.io.File
 
 /** Orden de las páginas (cada número es la página original, desde 0) y la que se está arrastrando. */
 private class SortState(pages: Int, val grid: LazyGridState) {
@@ -186,21 +180,13 @@ fun PageSorter(file: File, pages: Int, working: Boolean, onClose: () -> Unit, on
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
         topBar = {
-            TopAppBar(
-                title = { Text("Ordenar páginas", fontSize = 18.sp, maxLines = 1) },
-                navigationIcon = { IconButton(onClick = close) { Icon(Icons.Outlined.Close, "Salir de ordenar") } },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Night,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                ),
-            )
+            ToolTopBar("Ordenar páginas", file.name, onBack = close, backIcon = Icons.Outlined.Close, backLabel = "Salir de ordenar")
         },
         bottomBar = {
             BottomPanel {
                 val position = state.selected?.let { state.order.indexOf(it) }
                 Text(
-                    if (position == null) "Mantén pulsada y arrastra, o toca una página"
+                    if (position == null) "Mantén pulsada una página y arrástrala"
                     else "Página elegida: ${position + 1} de $pages",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,

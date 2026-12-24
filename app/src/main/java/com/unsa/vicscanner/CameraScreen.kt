@@ -104,7 +104,7 @@ fun CameraScreen(
             try {
                 Images.copyToCache(context, uris).forEach { photos.add(it) }
             } catch (e: Exception) {
-                context.toast("Error: ${e.message}")
+                context.toast(failure("No se pudieron importar las fotos", e))
             }
         }
     }
@@ -121,13 +121,13 @@ fun CameraScreen(
                     try {
                         photos.add(file)
                     } catch (e: Exception) {
-                        context.toast("Error: ${e.message}")
+                        context.toast(failure("No se pudo guardar la foto", e))
                     }
                 }
 
                 override fun onError(e: ImageCaptureException) {
                     photos.busy = false
-                    context.toast("No se pudo tomar la foto: ${e.message}")
+                    context.toast(failure("No se pudo tomar la foto", e))
                 }
             },
         )
@@ -145,10 +145,10 @@ fun CameraScreen(
                 }
                 list.forEach { photos.remove(it) }
                 library.refresh()
-                context.toast("PDF creado con ${list.size} página(s)")
+                context.toast("PDF creado con ${countOf(list.size, "página")}")
                 onCreated(out.name)
             } catch (e: Exception) {
-                context.toast("Error: ${e.message}")
+                context.toast(failure("No se pudo crear el PDF", e))
             } finally {
                 photos.busy = false
             }
@@ -167,10 +167,10 @@ fun CameraScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { askPermission.launch(Manifest.permission.CAMERA) }) { Text("Permitir cámara") }
+                PrimaryButton("Permitir cámara", onClick = { askPermission.launch(Manifest.permission.CAMERA) })
                 TextButton(onClick = {
                     pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }) { Text("Usar fotos de la galería") }
+                }) { Text("Usar fotos de la galería", color = Color.White) }
             }
         } else {
             val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
@@ -183,7 +183,7 @@ fun CameraScreen(
                         provider.unbindAll()
                         provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
                     } catch (e: Exception) {
-                        context.toast("No se pudo abrir la cámara: ${e.message}")
+                        context.toast(failure("No se pudo abrir la cámara", e))
                     }
                 }, ContextCompat.getMainExecutor(context))
                 onDispose { runCatching { future.get().unbindAll() } }
@@ -192,7 +192,7 @@ fun CameraScreen(
         }
 
         Text(
-            if (captures.isEmpty()) "Apunta al documento y toma la foto" else "${captures.size} página(s) capturada(s)",
+            if (captures.isEmpty()) "Apunta al documento y toma la foto" else countOf(captures.size, "página capturada", "páginas capturadas"),
             color = Color.White,
             modifier = Modifier
                 .align(Alignment.TopCenter)

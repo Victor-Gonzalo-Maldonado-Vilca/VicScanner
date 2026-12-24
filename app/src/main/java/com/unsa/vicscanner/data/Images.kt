@@ -41,7 +41,7 @@ object Images {
 
     /** Convierte una foto en un PDF temporal de una página, que conserva el nombre de la foto ("IMG_1.jpg"). */
     suspend fun toPdfPage(context: Context, uri: Uri, quality: ScanQuality): PdfDoc = withContext(Dispatchers.IO) {
-        val image = copyToCache(context, listOf(uri)).firstOrNull() ?: throw IllegalArgumentException("no se pudo leer la foto")
+        val image = copyToCache(context, listOf(uri)).firstOrNull() ?: throw UserException("no se pudo leer la foto")
         val dir = mergeDir(context, "fotos")
         val original = File(PdfLibrary.cleanName(PdfLibrary.displayName(context, uri) ?: "").ifBlank { "Foto.jpg" })
         val ext = original.extension.ifBlank { "jpg" }
@@ -66,7 +66,7 @@ object Images {
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2
         val bmp = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: throw IllegalArgumentException("No se pudo leer la imagen")
+            ?: throw UserException("no se pudo leer la imagen")
         val degrees = when (
             ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         ) {

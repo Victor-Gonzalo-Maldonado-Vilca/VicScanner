@@ -34,6 +34,15 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("2.1", "Más clara y ordenada", listOf(
+        "Inicio renovado: Escanear documento es la acción principal y explica qué hace.",
+        "Tus documentos salen en tarjetas, con páginas, tamaño y fecha en una sola línea.",
+        "Eliminar páginas ahora pide confirmación.",
+        "Ajustes en apartados, con una explicación de cada opción.",
+        "El visor y Ordenar usan la misma barra que las herramientas.",
+        "Los avisos de error explican qué pasó, sin textos técnicos.",
+        "Los botones se adaptan si usas la letra grande del teléfono.",
+    )),
     Release("2.0", "Todas las herramientas renovadas", listOf(
         "Firmar PDF: dibuja la firma o usa una foto; la app le quita el fondo del papel.",
         "Coloca la firma donde quieras: arrástrala sobre la página y cambia su tamaño.",

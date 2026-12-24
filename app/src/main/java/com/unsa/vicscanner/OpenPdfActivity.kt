@@ -45,7 +45,7 @@ class OpenPdfActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                toast("No se pudo abrir el PDF: ${e.message}")
+                toast(failure("No se pudo abrir", e))
             }
             finish()
         }
