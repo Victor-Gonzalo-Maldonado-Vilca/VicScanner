@@ -236,6 +236,20 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
                 val tool = Tool.byId(entry.arguments?.getString("id"))
                 if (tool == null) {
                     LaunchedEffect(Unit) { nav.popBackStack() }
+                } else if (tool == Tool.MERGE) {
+                    MergeScreen(
+                        library = library,
+                        quality = prefs.quality,
+                        onBack = { nav.popBackStack() },
+                        onOpen = { name ->
+                            nav.popBackStack()
+                            openViewer(name)
+                        },
+                        onHome = {
+                            nav.popBackStack()
+                            navigateTab(nav, "home")
+                        },
+                    )
                 } else {
                     ToolScreen(
                         tool = tool,

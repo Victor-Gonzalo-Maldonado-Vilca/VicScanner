@@ -23,10 +23,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +68,32 @@ fun PrimaryButton(
 @Composable
 fun SecondaryButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OutlinedButton(onClick = onClick, shape = ButtonShape, modifier = modifier.height(50.dp)) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Botón de borde discontinuo para añadir archivos a una lista. */
+@Composable
+fun DashedButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val line = MaterialTheme.colorScheme.outline
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.height(50.dp).drawBehind {
+            val stroke = 1.dp.toPx()
+            val dash = 5.dp.toPx()
+            drawRoundRect(
+                color = line,
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = CornerRadius(12.dp.toPx()),
+                style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))),
+            )
+        },
+    ) {
         Icon(icon, null, Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)

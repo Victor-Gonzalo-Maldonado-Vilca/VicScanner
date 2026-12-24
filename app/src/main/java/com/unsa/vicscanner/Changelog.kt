@@ -34,6 +34,13 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("1.7", "Unir PDF a fondo", listOf(
+        "Los elegidos salen en una tira: arrástralos, o toca uno y usa sus flechas, para cambiar el orden.",
+        "Mantén pulsado un PDF de la lista para verlo en grande antes de elegirlo.",
+        "Si un PDF tiene contraseña, la app avisa y te deja escribirla para unirlo.",
+        "Optimizar tamaño reduce las imágenes del PDF unido sin tocar el texto.",
+        "Al terminar puedes abrirlo, compartirlo o verlo en Inicio.",
+    )),
     Release("1.6", "Aspecto más sobrio y Unir mejorado", listOf(
         "Nuevos colores en claro y oscuro, y Funciones agrupadas por apartados.",
         "Unir PDF: puedes importar PDF y fotos a la vez, y el botón resume cuántos archivos y cuánto pesan.",

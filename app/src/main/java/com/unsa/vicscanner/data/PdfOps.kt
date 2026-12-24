@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSBase
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
@@ -11,13 +12,18 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.PDPageTree
+import com.tom_roush.pdfbox.pdmodel.PDResources
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import java.io.File
+import java.io.IOException
 
 /** Dónde se coloca la firma o la nota dentro de la página. */
 enum class Place(val label: String) {
@@ -135,6 +141,16 @@ object PdfOps {
         }
     }
 
+    /** true si hace falta contraseña para abrirlo; false si se abre o está dañado. */
+    fun needsPassword(file: File): Boolean = try {
+        PDDocument.load(file).close()
+        false
+    } catch (e: InvalidPasswordException) {
+        true
+    } catch (e: IOException) {
+        false
+    }
+
     /** Quita la contraseña. Lanza InvalidPasswordException si no es correcta. */
     fun unlock(input: File, out: File, password: String) {
         PDDocument.load(input, password).use { doc ->
@@ -184,6 +200,69 @@ object PdfOps {
                 bmp.recycle()
             }
             doc.save(out)
+        }
+    }
+
+    /**
+     * Reduce las imágenes grandes de un PDF ya guardado; el texto y los dibujos no se tocan.
+     * Si no se gana nada, el archivo queda como estaba.
+     */
+    fun optimizeImages(file: File, maxDim: Int = 2000, quality: Float = 0.6f) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        try {
+            PDDocument.load(file).use { doc ->
+                val done = HashMap<COSBase, PDImageXObject?>()
+                for (page in doc.pages) page.resources?.let { shrinkImages(doc, it, maxDim, quality, done, 0) }
+                if (done.values.all { it == null }) return
+                doc.save(tmp)
+            }
+            if (tmp.length() < file.length() && !(file.delete() && tmp.renameTo(file))) {
+                throw IllegalStateException("No se pudo guardar el archivo")
+            }
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** `done` recuerda lo ya visto (null = se deja igual), porque varias páginas pueden usar la misma imagen. */
+    private fun shrinkImages(
+        doc: PDDocument, res: PDResources, maxDim: Int, quality: Float, done: MutableMap<COSBase, PDImageXObject?>, depth: Int,
+    ) {
+        for (name in res.xObjectNames.toList()) {
+            val item = try { res.getXObject(name) } catch (e: IOException) { continue }
+            if (item is PDFormXObject && depth < 5) {
+                item.resources?.let { shrinkImages(doc, it, maxDim, quality, done, depth + 1) }
+            } else if (item is PDImageXObject) {
+                val key = item.cosObject
+                if (key !in done) done[key] = smaller(doc, item, maxDim, quality)
+                done[key]?.let { res.put(name, it) }
+            }
+        }
+    }
+
+    private fun smaller(doc: PDDocument, image: PDImageXObject, maxDim: Int, quality: Float): PDImageXObject? {
+        val dict = image.cosObject
+        val size = dict.getLong(COSName.LENGTH)
+        // Las de máscara simple, un solo bit o colores poco comunes se dejan como están
+        val special = listOf(COSName.MASK, COSName.DECODE).any { dict.containsKey(it) }
+        val alpha = dict.getCOSStream(COSName.SMASK)
+        if (alpha != null && alpha.containsKey(COSName.MATTE)) return null
+        if (size < 40_000 || special || image.isStencil || image.bitsPerComponent != 8) return null
+        return try {
+            if (image.colorSpace.name !in setOf("DeviceRGB", "DeviceGray", "ICCBased", "CalRGB", "CalGray") ||
+                image.colorSpace.numberOfComponents !in setOf(1, 3)
+            ) return null
+            val original = image.opaqueImage ?: return null
+            val k = maxDim.toFloat() / maxOf(original.width, original.height)
+            val bmp = if (k >= 1f) original
+            else Bitmap.createScaledBitmap(original, (original.width * k).toInt().coerceAtLeast(1), (original.height * k).toInt().coerceAtLeast(1), true)
+            val out = JPEGFactory.createFromImage(doc, bmp, quality)
+            if (bmp !== original) bmp.recycle()
+            original.recycle()
+            alpha?.let { out.cosObject.setItem(COSName.SMASK, it) } // la transparencia se conserva
+            out.takeIf { it.cosObject.getLong(COSName.LENGTH) < size * 9 / 10 }
+        } catch (e: IOException) {
+            null // formato que Android no sabe leer: se queda igual
         }
     }
 

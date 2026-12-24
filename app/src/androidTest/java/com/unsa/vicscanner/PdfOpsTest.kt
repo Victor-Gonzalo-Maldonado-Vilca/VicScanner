@@ -165,6 +165,25 @@ class PdfOpsTest {
     }
 
     @Test
+    fun optimizar_reduce_imagenes_y_conserva_texto_y_orientacion() {
+        val photos = f("fotos.pdf")
+        PdfOps.imagesToPdf(2, photos, 0.97f) { i -> if (i == 0) TestPdfs.photo(2400, 1700, i) else TestPdfs.photo(1200, 1700, i) }
+        val out = f("junto.pdf")
+        PdfOps.merge(listOf(photos, TestPdfs.make(f("a.pdf"), 1, "TEXTO")), out)
+        val before = out.length()
+        PdfOps.optimizeImages(out)
+        assertTrue("$before -> ${out.length()}", out.length() < before * 3 / 4)
+        assertTrue(text(out).contains("TEXTO pagina 1"))
+        val sizes = PdfRender.pageSizes(out)
+        assertTrue("cada página conserva su orientación", sizes[0].first > sizes[0].second && sizes[1].first < sizes[1].second)
+
+        val plain = TestPdfs.make(f("b.pdf"), 2, "SOLO")
+        val bytes = plain.readBytes()
+        PdfOps.optimizeImages(plain)
+        assertTrue("sin imágenes no cambia nada", bytes.contentEquals(plain.readBytes()))
+    }
+
+    @Test
     fun proteger_y_abrir_con_contrasena() {
         val a = TestPdfs.make(f("a.pdf"), 2, "SECRETO")
         val locked = f("protegido.pdf")

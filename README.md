@@ -25,7 +25,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 - Convertir imágenes de la galería
 
 **Herramientas**
-- Unir varios PDF y fotos en el orden que elijas
+- Unir varios PDF y fotos: reordenarlos, verlos antes, incluir los que tienen contraseña y reducir el tamaño
 - Dividir por rangos (`1-3, 4-6, 7`) o en páginas sueltas
 - Comprimir (las páginas pasan a ser imágenes, así que el texto deja de ser seleccionable)
 - Firmar dibujando con el dedo
@@ -66,7 +66,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 48 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 53 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -96,7 +96,10 @@ app/src/main/java/com/unsa/vicscanner/
 ├── HomeScreen.kt        archivos recientes y búsqueda
 ├── CameraScreen.kt      cámara
 ├── PhotoReview.kt       fotos tomadas: verlas y quitar una
+├── MergeScreen.kt       unir PDF y fotos
+├── OrderStrip.kt        tira para cambiar el orden al unir
 ├── DocPicker.kt         elegir PDF: recientes y lista completa
+├── DocPreview.kt        vista previa al mantener pulsado
 ├── ToolScreens.kt       herramientas PDF
 ├── ViewerScreen.kt      visor, edición y notas
 ├── PageSorter.kt        ordenar páginas

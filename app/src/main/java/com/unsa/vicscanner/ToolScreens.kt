@@ -41,7 +41,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +65,6 @@ import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.Place
 import com.unsa.vicscanner.data.ScanQuality
-import com.unsa.vicscanner.data.formatSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,7 +155,6 @@ fun ToolScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val multi = tool == Tool.MERGE
     val selected = remember { mutableStateListOf<String>().apply { preselected?.let { add(it) } } }
     var working by remember { mutableStateOf(false) }
 
@@ -170,41 +167,24 @@ fun ToolScreen(
     var place by remember { mutableStateOf(Place.BOTTOM_RIGHT) }
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     val images = remember { mutableStateListOf<File>() }
-    // Fotos añadidas al unir: solo existen mientras se está en esta pantalla, no se guardan en la biblioteca
-    val photos = remember { mutableStateListOf<PdfDoc>() }
-    DisposableEffect(Unit) { onDispose { if (!working) photos.forEach { it.file.delete() } } }
     var showAll by remember { mutableStateOf(false) }
     var outName by remember { mutableStateOf("") }
 
     fun select(name: String) {
-        if (multi) {
-            if (name in selected) selected.remove(name) else selected.add(name)
-        } else {
-            selected.clear()
-            selected.add(name)
-        }
+        selected.clear()
+        selected.add(name)
     }
 
     val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch(Dispatchers.Main) {
-            working = true
-            try {
-                for (uri in uris) {
-                    try {
-                        val name = if (multi && context.contentResolver.getType(uri)?.startsWith("image/") == true) {
-                            val photo = Images.toPdfPage(context, uri, quality)
-                            photos.add(photo)
-                            photo.name
-                        } else {
-                            library.importUri(uri).name.also { library.refresh() }
-                        }
-                        if (name !in selected) select(name)
-                    } catch (e: Exception) {
-                        context.toast("No se pudo importar: ${e.message}")
-                    }
+            for (uri in uris) {
+                try {
+                    val file = library.importUri(uri)
+                    library.refresh()
+                    select(file.name)
+                } catch (e: Exception) {
+                    context.toast("No se pudo importar: ${e.message}")
                 }
-            } finally {
-                working = false
             }
         }
     }
@@ -213,14 +193,13 @@ fun ToolScreen(
     }
 
     val usable: (PdfDoc) -> Boolean = { !it.locked || tool == Tool.VIEW }
-    val allDocs = photos + library.docs
-    val docsByName = allDocs.associateBy { it.name }
+    val docsByName = library.docs.associateBy { it.name }
     val chosen = selected.mapNotNull { docsByName[it] }
     val first = chosen.firstOrNull()
-    val quick = photos + quickDocs(library.docs, selected, usable)
+    val quick = quickDocs(library.docs, selected, usable)
     val pageNum = pageText.toIntOrNull()
     val ready = !working && when (tool) {
-        Tool.MERGE -> chosen.size >= 2
+        Tool.MERGE -> false // tiene su propia pantalla: MergeScreen
         Tool.IMAGES -> images.isNotEmpty()
         Tool.PROTECT -> first != null && password.length >= 4
         Tool.SIGN -> first != null && strokes.any { it.size > 1 } && pageNum != null && pageNum in 1..first.pages
@@ -235,12 +214,7 @@ fun ToolScreen(
                 val results: List<File> = withContext(Dispatchers.IO) {
                     when (tool) {
                         Tool.VIEW -> listOf(first!!.file)
-                        Tool.MERGE -> {
-                            val out = library.newFile(outName.ifBlank { chosen[0].file.nameWithoutExtension + "_unido" })
-                            PdfOps.merge(chosen.map { it.file }, out)
-                            message = "Se unieron ${chosen.size} documentos"
-                            listOf(out)
-                        }
+                        Tool.MERGE -> emptyList()
                         Tool.SPLIT -> {
                             val parts = PdfOps.parseRanges(ranges, first!!.pages)
                             val files = PdfOps.split(first.file, parts) { n -> library.newFile("${first.baseName}_parte$n") }
@@ -305,13 +279,6 @@ fun ToolScreen(
         }
     }
 
-    // Al unir, el botón resume lo elegido
-    val action = if (multi && chosen.size >= 2) {
-        val photosOnly = chosen.all { it in photos }
-        val kind = if (photosOnly) "fotos" else if (chosen.any { it in photos }) "archivos" else "PDFs"
-        "${tool.action} (${chosen.size} $kind · ${formatSize(chosen.sumOf { it.sizeBytes })})"
-    } else tool.action
-
     Scaffold(
         modifier = Modifier.imePadding(), // el teclado no tapa ni los campos ni el botón
         topBar = {
@@ -326,7 +293,7 @@ fun ToolScreen(
         bottomBar = {
             BottomPanel {
                 PrimaryButton(
-                    text = action,
+                    text = tool.action,
                     icon = tool.icon,
                     onClick = { run() },
                     enabled = ready,
@@ -361,16 +328,16 @@ fun ToolScreen(
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (multi) "Elige los PDF en el orden en que se unirán" else "Elige el PDF",
+                            "Elige el PDF",
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
-                        if (allDocs.size > quick.size) {
-                            TextButton(onClick = { showAll = true }) { Text("Ver todos (${allDocs.size})") }
+                        if (library.docs.size > quick.size) {
+                            TextButton(onClick = { showAll = true }) { Text("Ver todos (${library.docs.size})") }
                         }
                     }
                 }
-                if (allDocs.isEmpty()) {
+                if (library.docs.isEmpty()) {
                     item {
                         Text(
                             "No hay documentos en la app. Importa uno del dispositivo.",
@@ -382,19 +349,17 @@ fun ToolScreen(
                     PickRow(
                         doc = doc,
                         order = selected.indexOf(doc.name) + 1,
-                        showOrder = multi,
+                        showOrder = false,
                         enabled = usable(doc),
                         onClick = { select(doc.name) },
                     )
                 }
                 item {
                     Spacer(Modifier.height(4.dp))
-                    SecondaryButton(
-                        if (multi) "Importar PDF o fotos" else "Importar del dispositivo",
+                    DashedButton(
+                        "Importar del dispositivo",
                         Icons.Outlined.FileOpen,
-                        onClick = {
-                            importPdf.launch(if (multi) arrayOf("application/pdf", "image/*") else arrayOf("application/pdf"))
-                        },
+                        onClick = { importPdf.launch(arrayOf("application/pdf")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -404,7 +369,8 @@ fun ToolScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (tool) {
-                        Tool.MERGE, Tool.IMAGES -> OutlinedTextField(
+                        Tool.MERGE, Tool.VIEW -> Unit
+                        Tool.IMAGES -> OutlinedTextField(
                             value = outName,
                             onValueChange = { outName = it },
                             label = { Text("Nombre del nuevo PDF (opcional)") },
@@ -474,7 +440,6 @@ fun ToolScreen(
                                 listOf(Place.BOTTOM_LEFT, Place.BOTTOM_CENTER, Place.BOTTOM_RIGHT).indexOf(place),
                             ) { place = listOf(Place.BOTTOM_LEFT, Place.BOTTOM_CENTER, Place.BOTTOM_RIGHT)[it] }
                         }
-                        Tool.VIEW -> Unit
                     }
                 }
             }
@@ -483,13 +448,13 @@ fun ToolScreen(
 
     if (showAll) {
         AllDocsSheet(
-            docs = allDocs,
+            docs = library.docs,
             selected = selected,
-            multi = multi,
+            multi = false,
             usable = usable,
             onPick = { name ->
                 select(name)
-                if (!multi) showAll = false
+                showAll = false
             },
             onDismiss = { showAll = false },
         )

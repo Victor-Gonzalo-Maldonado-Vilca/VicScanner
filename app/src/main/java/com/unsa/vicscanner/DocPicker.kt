@@ -1,6 +1,9 @@
 package com.unsa.vicscanner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,25 +111,34 @@ fun AllDocsSheet(
     }
 }
 
-/** Una fila para elegir un PDF. */
+/** Una fila para elegir un PDF. Con un toque largo se ve en grande. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PickRow(doc: PdfDoc, order: Int, showOrder: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val isSelected = order > 0
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    var preview by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        selected = isSelected,
-        enabled = enabled,
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = if (isSelected) colors.primaryContainer else colors.surface,
+        border = if (isSelected) BorderStroke(1.5.dp, colors.primary) else BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(
+                enabled = enabled,
+                onLongClickLabel = "Vista previa",
+                onLongClick = { preview = true },
+                onClick = onClick,
+            )
+            .semantics { selected = isSelected },
     ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             PdfThumb(doc.file, 0, 120, Modifier.size(width = 36.dp, height = 46.dp), locked = doc.locked, corner = 4.dp)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(doc.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(doc.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
                         doc.locked && !enabled -> "Protegido: no se puede usar aquí"
@@ -131,16 +146,19 @@ fun PickRow(doc: PdfDoc, order: Int, showOrder: Boolean, enabled: Boolean, onCli
                         else -> "${doc.pages} pág. · ${doc.size}"
                     },
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
             }
             if (isSelected) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp)) {
+                Surface(shape = CircleShape, color = colors.primary, modifier = Modifier.size(26.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(if (showOrder) "$order" else "✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
+                        Text(if (showOrder) "$order" else "✓", color = colors.onPrimary, fontSize = 13.sp)
                     }
                 }
+            } else if (enabled) {
+                Box(Modifier.size(26.dp).padding(2.dp).border(1.5.dp, colors.outline, CircleShape))
             }
         }
     }
+    if (preview) DocPreview(doc, isSelected, onToggle = onClick, onDismiss = { preview = false })
 }

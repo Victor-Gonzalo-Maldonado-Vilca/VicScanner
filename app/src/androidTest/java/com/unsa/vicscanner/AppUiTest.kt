@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
 import androidx.core.content.FileProvider
@@ -344,13 +345,109 @@ class AppUiTest {
         rule.onNodeWithText("Notas.pdf").performClick()
         rule.onNodeWithTag("aplicar").assertIsNotEnabled() // con uno solo no se puede unir
         rule.onNodeWithText("Informe.pdf").performClick()
-        apply()
+        applyMerge()
         waitText("Notas_unido.pdf")
         waitText("1 de 5")
         assertEquals(5, pages("Notas_unido.pdf"))
         val t = text("Notas_unido.pdf")
         assertTrue(t.indexOf("NOTAS pagina 1") in 0 until t.indexOf("INFORME pagina 1"))
         assertEquals("los originales no cambian", 3, pages("Informe.pdf"))
+    }
+
+    private fun applyMerge() {
+        apply()
+        waitText("PDF unido", 60_000)
+        rule.onNodeWithText("Abrir PDF").performClick()
+    }
+    private fun chip(position: Int): String = rule.onNodeWithTag("ficha_$position").fetchSemanticsNode()
+        .config[SemanticsProperties.ContentDescription].joinToString().substringAfter(": ")
+    private fun chips(n: Int) = (1..n).map { chip(it) }
+
+    @Test
+    fun unir_reordena_con_flechas_y_arrastrando() {
+        openTool("Unir PDF")
+        for (n in listOf("Notas.pdf", "Informe.pdf", "Fotos.pdf")) rule.onNodeWithText(n).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Notas.pdf", "Informe.pdf", "Fotos.pdf"), chips(3))
+        rule.onNodeWithTag("ficha_2").performClick()
+        rule.onNodeWithContentDescription("Mover antes").performClick()
+        rule.waitUntil(5_000) { chips(2) == listOf("Informe.pdf", "Notas.pdf") }
+        rule.onNodeWithContentDescription("Mover antes").assertIsNotEnabled()
+        rule.onNode(hasText("Informe.pdf") and hasText("1")).assertIsSelected() // la lista se renumera
+
+        val strip = rule.onNodeWithTag("tira_orden")
+        val area = strip.fetchSemanticsNode().boundsInRoot
+        val from = rule.onNodeWithTag("ficha_1").fetchSemanticsNode().boundsInRoot.center - area.topLeft
+        val to = rule.onNodeWithTag("ficha_2").fetchSemanticsNode().boundsInRoot.center - area.topLeft
+        rule.mainClock.autoAdvance = false
+        strip.performTouchInput { down(from) }
+        rule.mainClock.advanceTimeBy(700)
+        repeat(10) { i ->
+            strip.performTouchInput { moveTo(from + (to - from) * ((i + 1) / 10f)) }
+            rule.mainClock.advanceTimeByFrame()
+        }
+        strip.performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil(5_000) { chips(2) == listOf("Notas.pdf", "Informe.pdf") }
+    }
+
+    @Test
+    fun unir_vista_previa_con_toque_largo() {
+        openTool("Unir PDF")
+        rule.onNodeWithText("Informe.pdf").performTouchInput { longClick() }
+        rule.onNodeWithTag("vista_previa").assertIsDisplayed()
+        waitText("1 de 3")
+        assertFalse("mirar no elige", exists("1"))
+        rule.onNodeWithText("Elegir").performClick()
+        rule.waitUntil(5_000) { exists("1") }
+        rule.onNode(hasText("Informe.pdf") and hasText("1")).assertIsSelected()
+    }
+
+    @Test
+    fun unir_pide_la_contrasena_de_los_protegidos() {
+        scenario.close()
+        PdfOps.protect(file("Notas.pdf"), file("Secreto.pdf"), "abcd1234")
+        file("Danado.pdf").writeText("%PDF-1.4 esto no es un PDF de verdad")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Secreto.pdf")
+        openTool("Unir PDF")
+        rule.onNodeWithText("Danado.pdf").performClick()
+        Thread.sleep(1_500)
+        assertFalse("un PDF dañado no pide contraseña", exists("Este archivo está protegido"))
+        rule.onNodeWithText("Danado.pdf").assertIsNotSelected()
+
+        rule.onNodeWithText("Secreto.pdf").performClick()
+        waitText("Este archivo está protegido")
+        rule.onNodeWithTag("campo_clave_unir").performTextInput("mala")
+        rule.onNodeWithText("Desbloquear").performClick()
+        waitText("Contraseña incorrecta")
+        rule.onNodeWithTag("campo_clave_unir").performTextReplacement("abcd1234")
+        rule.onNodeWithText("Desbloquear").performClick()
+        rule.waitUntil(10_000) { !exists("Este archivo está protegido") }
+        rule.onNodeWithText("Informe.pdf").performClick()
+        applyMerge()
+        waitText("1 de 5")
+        assertEquals(5, pages("Secreto_unido.pdf"))
+        assertEquals("el original sigue protegido", -1, PdfRender.pageCount(file("Secreto.pdf")))
+        rule.waitUntil(5_000) { Images.mergeDir(context, "abiertos").listFiles()!!.isEmpty() }
+    }
+
+    @Test
+    fun unir_optimizado_pesa_menos_y_vuelve_a_inicio() {
+        openTool("Unir PDF")
+        rule.onNodeWithText("Fotos.pdf").performClick()
+        rule.onNodeWithText("Informe.pdf").performClick()
+        rule.onNodeWithTag("optimizar").performClick()
+        rule.onNodeWithTag("campo_nombre").performTextReplacement("Ligero")
+        apply()
+        waitText("PDF unido", 60_000)
+        assertTrue(exists("→", substring = true))
+        assertTrue(file("Ligero.pdf").length() < file("Fotos.pdf").length() * 3 / 4)
+        assertEquals(5, pages("Ligero.pdf"))
+        assertTrue("el texto sigue siendo texto", text("Ligero.pdf").contains("INFORME pagina 3"))
+        rule.onNodeWithText("Ver en Inicio").performClick()
+        waitText("Archivos Recientes")
+        waitText("Ligero.pdf")
     }
 
     @Test
@@ -362,11 +459,11 @@ class AppUiTest {
         rule.onNodeWithText("Informe.pdf").performClick()
         rule.onNodeWithText("Fotos.pdf").performClick()
         number("Notas.pdf", 1); number("Informe.pdf", 2); number("Fotos.pdf", 3)
-        waitText("Unir (3 PDFs · ${kb("Notas.pdf", "Informe.pdf", "Fotos.pdf")})")
+        waitText("Unir 3 PDFs · ${kb("Notas.pdf", "Informe.pdf", "Fotos.pdf")}")
         rule.onNodeWithText("Notas.pdf").performClick() // al desmarcar, los demás se recalculan
         rule.onNodeWithText("Notas.pdf").assertIsNotSelected()
         number("Informe.pdf", 1); number("Fotos.pdf", 2)
-        waitText("Unir (2 PDFs · ${kb("Informe.pdf", "Fotos.pdf")})")
+        waitText("Unir 2 PDFs · ${kb("Informe.pdf", "Fotos.pdf")}")
         rule.onNodeWithText("Fotos.pdf").performClick()
         waitText("Unir")
         rule.onNodeWithTag("aplicar").assertIsNotEnabled()
@@ -651,7 +748,7 @@ class AppUiTest {
         rule.onNodeWithText("Notas.pdf").performClick()
         rule.onNodeWithText("Listo (2)").performClick()
         rule.waitUntil(5_000) { !exists("Mis documentos") }
-        apply()
+        applyMerge()
         waitText("Doc 12_unido.pdf")
         val t = text("Doc 12_unido.pdf")
         assertTrue(t.indexOf("DOC12 pagina 1") in 0 until t.indexOf("NOTAS pagina 1"))

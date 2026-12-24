@@ -13,6 +13,9 @@ import java.io.File
 object Images {
     fun capturesDir(context: Context): File = File(context.cacheDir, "captures").apply { mkdirs() }
 
+    /** Copias temporales para unir: fotos ya convertidas o PDF abiertos con su contraseña. */
+    fun mergeDir(context: Context, kind: String): File = File(capturesDir(context), "unir/$kind").apply { mkdirs() }
+
     /** Borra las imágenes temporales que quedaron de una sesión anterior. */
     fun clearTemp(context: Context) {
         capturesDir(context).listFiles()?.forEach { it.deleteRecursively() }
@@ -39,7 +42,7 @@ object Images {
     /** Convierte una foto en un PDF temporal de una página, que conserva el nombre de la foto ("IMG_1.jpg"). */
     suspend fun toPdfPage(context: Context, uri: Uri, quality: ScanQuality): PdfDoc = withContext(Dispatchers.IO) {
         val image = copyToCache(context, listOf(uri)).firstOrNull() ?: throw IllegalArgumentException("no se pudo leer la foto")
-        val dir = File(capturesDir(context), "unir").apply { mkdirs() }
+        val dir = mergeDir(context, "fotos")
         val original = File(PdfLibrary.cleanName(PdfLibrary.displayName(context, uri) ?: "").ifBlank { "Foto.jpg" })
         val ext = original.extension.ifBlank { "jpg" }
         var out = File(dir, "${original.nameWithoutExtension}.$ext")
