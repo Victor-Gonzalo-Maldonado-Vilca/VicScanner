@@ -2,6 +2,7 @@ package com.unsa.vicscanner
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Draw
@@ -30,6 +31,7 @@ enum class Tool(
     MERGE("unir", "Unir PDF", Icons.Outlined.FileCopy, "Unir", "Junta varios en uno", ToolGroup.ORGANIZE),
     SPLIT("dividir", "Dividir PDF", Icons.Outlined.ContentCut, "Dividir", "Separa por páginas", ToolGroup.ORGANIZE),
     VIEW("ver", "Visualizar PDF", Icons.Outlined.Visibility, "Abrir", "Lee y amplía", ToolGroup.TOOLS),
+    OCR("texto", "Reconocer texto", Icons.AutoMirrored.Outlined.TextSnippet, "Reconocer", "Copia lo escaneado", ToolGroup.TOOLS),
     COMPRESS("comprimir", "Comprimir", Icons.Outlined.Compress, "Comprimir", "Reduce el tamaño", ToolGroup.TOOLS),
     IMAGES("imagenes", "Imágenes a PDF", Icons.Outlined.Image, "Crear PDF", "Desde tu galería", ToolGroup.TOOLS),
     SIGN("firmar", "Firmar PDF", Icons.Outlined.Draw, "Firmar", "Dibujo o foto", ToolGroup.SECURITY),

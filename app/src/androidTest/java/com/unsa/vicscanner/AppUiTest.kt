@@ -1409,6 +1409,50 @@ class AppUiTest {
         waitText("Mis documentos")
     }
 
+    /* ---------- Reconocer texto ---------- */
+
+    @Test
+    fun reconocer_texto_lo_muestra_y_crea_un_pdf_con_texto() {
+        scenario.close()
+        PdfOps.imagesToPdf(1, file("Hoja.pdf")) { TestPdfs.scannedPage("Contrato de alquiler", "La renta mensual es 850 soles") }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitText("Hoja.pdf")
+        openTool("Reconocer texto")
+        rule.onNodeWithText("Hoja.pdf").performClick()
+        rule.onNodeWithText("Reconocer 1 página").performClick()
+        waitText("Texto reconocido", 60_000)
+        waitText("renta mensual es 850", substring = true)
+        rule.onNodeWithText("Copiar").performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag("crear_pdf_texto").performClick()
+        waitText("PDF con texto", 60_000)
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        rule.onNodeWithText("Descartar").performClick()
+        waitText("Texto reconocido") // el texto sigue ahí
+        rule.onNodeWithTag("crear_pdf_texto").performClick()
+        waitText("PDF con texto", 60_000)
+        keep()
+        assertTrue(text("Hoja_texto.pdf").contains("renta mensual es 850"))
+        assertEquals("el original no cambia", "", text("Hoja.pdf").trim())
+    }
+
+    @Test
+    fun reconocer_texto_usa_el_que_ya_trae_el_pdf() {
+        openTool("Reconocer texto")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        rule.onNodeWithText("Reconocer 3 páginas").performClick()
+        waitText("INFORME pagina 1", 60_000, substring = true)
+        waitText("Este PDF ya tiene texto", substring = true)
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Elige el PDF que deseas leer")
+
+        // Sin nada que leer lo explica
+        rule.onNodeWithText("Fotos.pdf").performClick()
+        rule.onNodeWithTag("aplicar").performClick()
+        waitText("Texto reconocido", 60_000)
+    }
+
     /* ---------- Archivos ---------- */
 
     private val phone = File(Environment.getExternalStorageDirectory(), "Download/VicPruebas")

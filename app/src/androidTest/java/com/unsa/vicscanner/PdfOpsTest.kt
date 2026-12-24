@@ -21,7 +21,10 @@ import com.unsa.vicscanner.data.DeviceDocs
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
+import com.unsa.vicscanner.data.ReadPage
+import com.unsa.vicscanner.data.ReadWord
 import com.unsa.vicscanner.data.SignatureImage
+import com.unsa.vicscanner.data.TextReader
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -379,6 +382,66 @@ class PdfOpsTest {
             assertEquals("Final_1.docx", DeviceDocs.rename(item, " Final/1 ")!!.name)
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    private fun words(file: File) = PDDocument.load(file).use { PDFTextStripper().getText(it) }
+
+    @Test
+    fun reconocer_texto_de_un_escaneo_y_crear_un_pdf_que_se_puede_buscar() {
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ocr").apply { deleteRecursively(); mkdirs() }
+        try {
+            val scan = File(folder, "escaneo.pdf")
+            PdfOps.imagesToPdf(2, scan) { i ->
+                if (i == 0) TestPdfs.scannedPage("Contrato de alquiler", "La renta mensual es 850 soles") else TestPdfs.scannedPage()
+            }
+            val turned = File(folder, "girado.pdf")
+            // Escaneada de lado y enderezada con Rotar: lo que cuenta es cómo se ve
+            PdfOps.imagesToPdf(1, turned) {
+                val page = TestPdfs.scannedPage("Contrato de alquiler")
+                android.graphics.Bitmap.createBitmap(page, 0, 0, page.width, page.height, android.graphics.Matrix().apply { postRotate(-90f) }, true)
+            }
+            val straight = File(folder, "derecho.pdf").also { PdfOps.rotate(turned, it, 90) }
+
+            assertEquals("un escaneo no trae texto", "", words(scan).trim())
+            val seen = mutableListOf<Int>()
+            val pages = TextReader.read(scan) { seen += it }
+            assertEquals(listOf(1, 2), seen)
+            assertTrue(pages[0].text, pages[0].text.contains("renta mensual es 850"))
+            assertEquals("", pages[1].text)
+
+            val out = File(folder, "con texto.pdf").also { PdfOps.addText(scan, it, pages) }
+            assertTrue(words(out), words(out).contains("La renta mensual es 850 soles"))
+            assertTrue("se ve igual", PdfRender.renderPage(scan, 0, 600).sameAs(PdfRender.renderPage(out, 0, 600)))
+
+            val outTurned = File(folder, "girado con texto.pdf").also { PdfOps.addText(straight, it, TextReader.read(straight) {}) }
+            assertTrue(words(outTurned), words(outTurned).contains("Contrato de alquiler"))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun el_texto_invisible_queda_encima_de_cada_palabra() {
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ocr2").apply { deleteRecursively(); mkdirs() }
+        try {
+            val blank = TestPdfs.make(File(folder, "base.pdf"), 1, "X")
+            fun p(x: Float, y: Float) = android.graphics.PointF(x, y)
+            val page = ReadPage("Prueba", listOf(ReadWord("Prueba", p(0.5f, 0.6f), p(0.7f, 0.6f), p(0.5f, 0.57f))))
+            val out = File(folder, "out.pdf").also { PdfOps.addText(blank, it, listOf(page)) }
+            val letters = mutableListOf<com.tom_roush.pdfbox.text.TextPosition>()
+            PDDocument.load(out).use { doc ->
+                object : PDFTextStripper() {
+                    override fun writeString(text: String, positions: MutableList<com.tom_roush.pdfbox.text.TextPosition>) {
+                        if (text.contains("Prueba")) letters += positions
+                    }
+                }.getText(doc)
+            }
+            assertEquals(595 * 0.5f, letters.first().xDirAdj, 3f)
+            assertEquals(595 * 0.7f, letters[5].let { it.xDirAdj + it.widthDirAdj }, 3f)
+            assertEquals(842 * 0.594f, letters.first().yDirAdj, 3f)
+        } finally {
+            folder.deleteRecursively()
         }
     }
 }

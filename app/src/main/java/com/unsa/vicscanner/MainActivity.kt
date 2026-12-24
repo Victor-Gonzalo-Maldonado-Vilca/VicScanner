@@ -306,6 +306,7 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
                     null -> LaunchedEffect(Unit) { nav.popBackStack() }
                     Tool.MERGE -> MergeScreen(library, prefs.quality, incoming, back, open, home)
                     Tool.SPLIT -> SplitScreen(library, incoming, back, open, home)
+                    Tool.OCR -> OcrScreen(library, incoming, back, open, home)
                     Tool.IMAGES -> ImagesScreen(library, prefs.quality, back, open, home)
                     Tool.SIGN -> SignScreen(entry.arguments?.getString("doc"), library, incoming, back, open, home)
                     Tool.VIEW, Tool.COMPRESS, Tool.ROTATE, Tool.PROTECT -> ToolScreen(tool, library, incoming, back, open, home)
@@ -330,9 +331,12 @@ private fun DeviceViewer(file: File, library: PdfLibrary, onBack: () -> Unit, ac
         val pages = withContext(Dispatchers.IO) {
             PdfRender.pageCount(file).takeIf { it > 0 || PdfOps.needsPassword(file) }
         }
-        if (pages != null) value = PdfDoc(file, file.lastModified(), file.length(), pages) else {
-            context.toast(if (file.exists()) "Este PDF está dañado y no se puede abrir" else "El archivo ya no está en el teléfono")
-            onBack()
+        // Cambiar de pantalla solo se puede desde el hilo de la interfaz
+        withContext(Dispatchers.Main) {
+            if (pages != null) value = PdfDoc(file, file.lastModified(), file.length(), pages) else {
+                context.toast(if (file.exists()) "Este PDF está dañado y no se puede abrir" else "El archivo ya no está en el teléfono")
+                onBack()
+            }
         }
     }
     doc?.let { ViewerScreen(it, library, onBack, onSign = {}, outside = actions) }

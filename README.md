@@ -16,6 +16,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
   <img src="docs/capturas/ordenar.png" width="240" alt="Ordenar las páginas arrastrándolas">
   <img src="docs/capturas/unir.png" width="240" alt="Unir PDF con el orden y el tamaño total">
   <img src="docs/capturas/archivos.png" width="240" alt="Documentos de todo el teléfono">
+  <img src="docs/capturas/texto.png" width="240" alt="Texto reconocido en una hoja escaneada">
 </p>
 
 ## Funciones
@@ -32,6 +33,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 - Firmar con un dibujo o con una foto de tu firma (se le quita el fondo del papel), en el lugar y tamaño que quieras
 - Rotar todas las páginas o solo algunas
 - Proteger con contraseña
+- Reconocer el texto de escaneos y fotos (OCR), sin Internet: copiarlo, compartirlo, descargarlo como `.txt` o crear un PDF que se ve igual y permite buscar palabras. Funciona con alfabeto latino; la letra a mano y las fotos borrosas dan más errores
 
 La cámara, el escáner y cada herramienta muestran primero el resultado: desde ahí se guarda en la app, se descarga o se comparte. Si se vuelve atrás sin guardar, se descarta.
 
@@ -76,7 +78,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 82 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 86 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -96,6 +98,7 @@ Una actualización grande sube el primer número (1.4 → 2.0) y una pequeña, e
 | Operaciones con PDF | PdfBox-Android |
 | Mostrar páginas | `PdfRenderer` de Android |
 | Escáner | ML Kit Document Scanner |
+| Reconocer texto | ML Kit Text Recognition (modelo incluido en la app) |
 | Cámara | CameraX |
 
 ## Estructura
@@ -121,6 +124,8 @@ app/src/main/java/com/unsa/vicscanner/
 ├── PickState.kt         lo elegido y lo importado en cada herramienta
 ├── ToolScreen.kt        visualizar, comprimir, rotar y proteger
 ├── ToolState.kt         opciones de esas cuatro herramientas
+├── OcrScreen.kt         reconocer texto y qué hacer con él
+├── OcrState.kt          documento elegido y texto leído
 ├── ImagesScreen.kt      imágenes a PDF
 ├── SignScreen.kt        firmar: elegir, dibujar o usar foto, y colocar
 ├── SignState.kt         firma, posición y tamaño

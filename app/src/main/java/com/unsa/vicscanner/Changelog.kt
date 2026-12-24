@@ -36,6 +36,13 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("4.0", "Del papel al texto", listOf(
+        "Nueva función Reconocer texto: lee tus escaneos y fotos para copiar lo que dicen.",
+        "Copia, comparte o descarga el texto como .txt, entero o solo una parte.",
+        "Crea un PDF con texto: se ve igual, pero puedes buscar y seleccionar palabras en él.",
+        "Todo se lee en tu teléfono, sin Internet.",
+        "También en Archivos, desde Usar en una función.",
+    )),
     Release("3.1", "Listas más cortas", listOf(
         "Inicio y Archivos muestran solo los documentos que caben en la pantalla.",
         "Ver más enseña el resto y Ver menos vuelve a la lista corta.",

@@ -36,13 +36,15 @@ object Downloads {
         }
     }
 
+    private fun mime(file: File) = if (file.extension == "txt") "text/plain" else "application/pdf"
+
     /** Si ya hay una descarga con ese nombre, Android le añade un número. */
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun toMediaStore(context: Context, file: File, undo: MutableList<() -> Unit>) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            put(MediaStore.MediaColumns.MIME_TYPE, mime(file))
             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -62,6 +64,6 @@ object Downloads {
         while (out.exists()) out = File(folder, "${file.nameWithoutExtension} (${n++}).${file.extension}")
         undo += { out.delete() }
         file.copyTo(out)
-        MediaScannerConnection.scanFile(context, arrayOf(out.path), arrayOf("application/pdf"), null)
+        MediaScannerConnection.scanFile(context, arrayOf(out.path), arrayOf(mime(file)), null)
     }
 }

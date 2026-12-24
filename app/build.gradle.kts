@@ -12,8 +12,10 @@ android {
         applicationId = "com.unsa.vicscanner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "3.1"
+        versionCode = 18
+        versionName = "4.0"
+        // El lector de texto pesa unos 11 MB por tipo de procesador: teléfonos (arm) y emulador (x86_64)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -33,6 +35,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Comprimido en el APK: ocupa bastante menos al descargarlo y al instalarlo
+    packaging { jniLibs { useLegacyPackaging = true } }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -57,6 +61,8 @@ dependencies {
     implementation(libs.pdfbox.android)
     // Escáner de documentos de Google (bordes automáticos)
     implementation(libs.mlkit.document.scanner)
+    // Reconocer texto: el modelo va dentro de la app y no necesita Internet
+    implementation(libs.mlkit.text.recognition)
     // Cámara
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)

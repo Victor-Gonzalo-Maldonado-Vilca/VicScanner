@@ -248,7 +248,7 @@ fun rememberDownload(scope: CoroutineScope): (List<File>, (Boolean) -> Unit) -> 
             try {
                 Downloads.save(context, files)
                 ok = true
-                context.toast(if (files.size == 1) "Guardado en Descargas" else "${files.size} PDF guardados en Descargas")
+                context.toast(if (files.size == 1) "Guardado en Descargas" else "${files.size} archivos guardados en Descargas")
             } catch (e: Exception) {
                 context.toast(failure("No se pudo descargar", e))
             } finally {

@@ -22,9 +22,11 @@ import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import java.io.IOException
+import kotlin.math.hypot
 
 /**
  * Operaciones sobre PDF. Todas son bloqueantes: llamarlas fuera del hilo principal.
@@ -274,6 +276,42 @@ object PdfOps {
                 val w = pageW * width
                 val h = w * signature.height / signature.width
                 cs.drawImage(image, pageW * x - w / 2, pageH * (1 - y) - h / 2, w, h)
+            }
+            doc.save(out)
+        }
+    }
+
+    /**
+     * Pone el texto leído encima de las páginas escaneadas, invisible y cada palabra en su sitio:
+     * se ve igual, pero se puede buscar y seleccionar.
+     */
+    fun addText(input: File, out: File, pages: List<ReadPage>) {
+        PDDocument.load(input).use { doc ->
+            require(pages.size == doc.numberOfPages) { "El texto no corresponde a este documento" }
+            val font = PDType1Font.HELVETICA
+            pages.forEachIndexed { i, read ->
+                if (read.words.isNotEmpty()) drawOnPage(doc, doc.getPage(i)) { cs, width, height ->
+                    cs.beginText()
+                    cs.setRenderingMode(RenderingMode.NEITHER)
+                    for (word in read.words) {
+                        val text = sanitize(word.text, font)
+                        val x = word.bottomLeft.x * width
+                        val y = (1 - word.bottomLeft.y) * height
+                        // La línea de base y la altura siguen la inclinación de la palabra en la foto
+                        val alongX = word.bottomRight.x * width - x
+                        val alongY = (1 - word.bottomRight.y) * height - y
+                        val upX = word.topLeft.x * width - x
+                        val upY = (1 - word.topLeft.y) * height - y
+                        val size = hypot(upX, upY)
+                        val natural = font.getStringWidth(text) / 1000f
+                        if (text.isEmpty() || size < 1f || natural <= 0f) continue
+                        cs.setFont(font, 1f)
+                        // El 20 % de abajo es para las letras que bajan de la línea (g, p, q)
+                        cs.setTextMatrix(Matrix(alongX / natural, alongY / natural, upX, upY, x + upX * 0.2f, y + upY * 0.2f))
+                        cs.showText("$text ")
+                    }
+                    cs.endText()
+                }
             }
             doc.save(out)
         }

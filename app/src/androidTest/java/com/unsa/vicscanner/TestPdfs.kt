@@ -25,6 +25,17 @@ object TestPdfs {
         return file
     }
 
+    /** Hoja escaneada: el texto es parte de la imagen. */
+    fun scannedPage(vararg lines: String): Bitmap {
+        val bmp = Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888)
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 30, 30); textSize = 52f }
+        Canvas(bmp).apply {
+            drawColor(Color.rgb(250, 249, 245))
+            lines.forEachIndexed { i, line -> drawText(line, 120f, 260f + i * 110f, pen) }
+        }
+        return bmp
+    }
+
     /** Foto de una firma en papel, con media hoja en sombra. */
     fun paperSignature(): Bitmap {
         val bmp = Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888)

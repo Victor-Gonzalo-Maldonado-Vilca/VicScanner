@@ -85,7 +85,7 @@ import com.unsa.vicscanner.data.DocKind
 import java.io.File
 
 /** Funciones que se pueden usar con un PDF del teléfono. */
-private val fileTools = listOf(Tool.MERGE, Tool.SPLIT, Tool.COMPRESS, Tool.SIGN, Tool.ROTATE, Tool.PROTECT)
+private val fileTools = listOf(Tool.MERGE, Tool.SPLIT, Tool.OCR, Tool.COMPRESS, Tool.SIGN, Tool.ROTATE, Tool.PROTECT)
 
 /** Pestaña "Archivos": busca y abre los documentos de todo el teléfono. */
 @Composable
