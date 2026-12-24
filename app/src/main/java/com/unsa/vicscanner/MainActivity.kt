@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.withResumed
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -52,14 +54,12 @@ import androidx.navigation.navArgument
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
-import com.unsa.vicscanner.data.CameraPhotos
 import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.Prefs
 import com.unsa.vicscanner.data.ThemeMode
 import com.unsa.vicscanner.ui.theme.VicScannerTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -111,15 +111,21 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val library = remember { PdfLibrary(context.applicationContext) }
-    val photos = remember { CameraPhotos(context.applicationContext) }
+    val captures = viewModel<CaptureState>()
     LaunchedEffect(Unit) { library.refresh() }
 
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    val showBars = route in tabs.map { it.route }
+    // El resultado de la cámara o del escáner ocupa toda la pantalla, como en las herramientas
+    val result = when (route) {
+        "home" -> captures.fromScanner
+        "camera" -> captures.fromCamera
+        else -> null
+    }
+    val showBars = route in tabs.map { it.route } && result == null
 
     // Iconos de la barra de estado: blancos sobre la cámara (fondo oscuro siempre) y en tema oscuro
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val lightStatusIcons = darkTheme || route == "camera"
+    val lightStatusIcons = darkTheme || (route == "camera" && result == null)
     SideEffect {
         context.findActivity()?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !lightStatusIcons
@@ -144,16 +150,7 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
     val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val pdf = GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pdf
-            if (pdf != null) scope.launch(Dispatchers.Main) {
-                try {
-                    val file = library.importUri(pdf.uri, PdfLibrary.timestampName("Escaneo"))
-                    library.refresh()
-                    context.toast("Escaneo guardado (${countOf(pdf.pageCount, "página")})")
-                    openViewer(file.name)
-                } catch (e: Exception) {
-                    context.toast(failure("No se pudo guardar el escaneo", e))
-                }
-            }
+            if (pdf != null) captures.scanned(library, pdf.uri)
         }
     }
     val startScan: () -> Unit = {
@@ -178,20 +175,34 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
     ) { padding ->
         NavHost(nav, startDestination = "home") {
             composable("home") {
-                HomeScreen(
-                    library = library,
-                    padding = padding,
-                    onOpen = openViewer,
-                    onCamera = { navigateTab(nav, "camera") },
-                    onScan = startScan,
-                    onImages = { nav.navigate("tool/${Tool.IMAGES.id}") },
-                )
+                val draft = captures.fromScanner
+                if (draft != null) {
+                    LaunchedEffect(draft.settled) { if (draft.settled) captures.scannerSettled() }
+                    CaptureResult(draft, library, captures, openViewer, onClose = captures::closeScanner)
+                } else {
+                    HomeScreen(
+                        library = library,
+                        padding = padding,
+                        onOpen = openViewer,
+                        onCamera = { navigateTab(nav, "camera") },
+                        onScan = startScan,
+                        onImages = { nav.navigate("tool/${Tool.IMAGES.id}") },
+                    )
+                }
             }
             composable("camera") {
-                CameraScreen(padding, library, photos, scope, prefs.quality, onCreated = { name ->
-                    // Si mientras tanto se pasó a otra pestaña, no se interrumpe lo que se está haciendo
-                    if (nav.currentDestination?.route == "camera") openViewer(name)
-                })
+                val draft = captures.fromCamera
+                if (draft != null) {
+                    LaunchedEffect(draft.settled) { if (draft.settled) captures.cameraSettled() }
+                    CaptureResult(draft, library, captures, openViewer, onClose = captures::closeCamera)
+                } else {
+                    CameraScreen(padding, captures.photos, scope, onCreate = {
+                        captures.createPdf(library, prefs.quality) {
+                            // Si mientras tanto se pasó a otra pestaña, no se interrumpe lo que se está haciendo
+                            if (nav.currentDestination?.route != "camera") context.toast("Tu PDF está listo en la pestaña Cámara")
+                        }
+                    })
+                }
             }
             composable("tools") {
                 ToolsScreen(padding) { tool -> nav.navigate("tool/${tool.id}") }
@@ -242,6 +253,22 @@ fun VicScannerApp(prefs: Prefs, pendingOpen: String?, onOpened: () -> Unit) {
             }
         }
     }
+}
+
+/** Vista previa de lo capturado: al terminar se vuelve a la misma pestaña. */
+@Composable
+private fun CaptureResult(draft: Draft, library: PdfLibrary, captures: CaptureState, openViewer: (String) -> Unit, onClose: () -> Unit) {
+    ResultScreen(
+        draft,
+        library,
+        captures.viewModelScope,
+        onOpen = { name ->
+            onClose()
+            openViewer(name)
+        },
+        onHome = onClose,
+        onClose = onClose,
+    )
 }
 
 @Composable

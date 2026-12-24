@@ -59,26 +59,20 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.unsa.vicscanner.data.CameraPhotos
 import com.unsa.vicscanner.data.Images
-import com.unsa.vicscanner.data.PdfLibrary
-import com.unsa.vicscanner.data.PdfOps
-import com.unsa.vicscanner.data.ScanQuality
 import com.unsa.vicscanner.ui.theme.Night
 import com.unsa.vicscanner.ui.theme.Sky
 import com.unsa.vicscanner.ui.theme.Veil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Cámara: cada foto es una página; "Crear PDF" las junta en un documento. */
 @Composable
 fun CameraScreen(
     padding: PaddingValues,
-    library: PdfLibrary,
     photos: CameraPhotos,
     appScope: CoroutineScope,
-    quality: ScanQuality,
-    onCreated: (String) -> Unit,
+    onCreate: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -131,28 +125,6 @@ fun CameraScreen(
                 }
             },
         )
-    }
-
-    fun createPdf() {
-        // En el ámbito de la app: si se cambia de pestaña mientras tanto, el PDF se termina igual
-        appScope.launch(Dispatchers.Main) {
-            photos.busy = true
-            try {
-                val list = captures.filter { it.exists() }
-                val out = library.newFile(PdfLibrary.timestampName("Escaneo"))
-                withContext(Dispatchers.IO) {
-                    PdfOps.imagesToPdf(list.size, out, quality.jpeg) { i -> Images.decode(list[i], quality.maxDim) }
-                }
-                list.forEach { photos.remove(it) }
-                library.refresh()
-                context.toast("PDF creado con ${countOf(list.size, "página")}")
-                onCreated(out.name)
-            } catch (e: Exception) {
-                context.toast(failure("No se pudo crear el PDF", e))
-            } finally {
-                photos.busy = false
-            }
-        }
     }
 
     Box(Modifier.fillMaxSize().background(Night).padding(padding)) {
@@ -220,7 +192,7 @@ fun CameraScreen(
                     Spacer(Modifier.size(12.dp))
                     PrimaryButton(
                         "Crear PDF (${captures.size})",
-                        onClick = { createPdf() },
+                        onClick = onCreate,
                         icon = Icons.Outlined.PictureAsPdf,
                         enabled = !busy,
                     )

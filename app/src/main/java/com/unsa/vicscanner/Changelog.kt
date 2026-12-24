@@ -36,6 +36,12 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("2.4", "Revisa lo que escaneas", listOf(
+        "La cámara y Escanear documento muestran el PDF antes de guardarlo, como las demás herramientas.",
+        "Si descartas el PDF de la cámara, las fotos siguen ahí para cambiar algo y repetir.",
+        "Un escaneo sin guardar no se pierde: si la app se cierra, aparece al volver a abrirla.",
+        "Corregido un cierre poco frecuente al actualizar la lista de documentos.",
+    )),
     Release("2.3", "Un mismo diseño en toda la app", listOf(
         "Icono nuevo, con los colores de la app.",
         "La cámara y las fotos a pantalla completa usan el azul noche del tema oscuro.",

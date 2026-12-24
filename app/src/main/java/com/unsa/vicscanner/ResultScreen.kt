@@ -56,7 +56,15 @@ import java.io.File
  * Lo que creó una herramienta y aún no se ha guardado: son archivos temporales, todos en una carpeta propia.
  * `preview` es lo que se enseña cuando el resultado no se puede abrir sin contraseña.
  */
-class Draft(val title: String, val detail: String, val docs: List<PdfDoc>, val preview: PdfDoc = docs.first()) {
+class Draft(
+    val title: String,
+    val detail: String,
+    val docs: List<PdfDoc>,
+    val preview: PdfDoc = docs.first(),
+    /** Qué pasa si se sale sin guardar. */
+    val ifDiscarded: String = (if (docs.size == 1) "El PDF nuevo se descartará." else "Los PDF nuevos se descartarán.") +
+        " Lo que elegiste sigue aquí, por si quieres cambiar algo y repetir.",
+) {
     var working by mutableStateOf(false)
 
     /** Nombres con los que se guardó en la app; null = todavía no. */
@@ -199,8 +207,7 @@ fun ResultScreen(
 
     if (confirmExit) DangerDialog(
         title = "¿Salir sin guardar?",
-        text = (if (single) "El PDF nuevo se descartará." else "Los PDF nuevos se descartarán.") +
-            " Lo que elegiste sigue aquí, por si quieres cambiar algo y repetir.",
+        text = draft.ifDiscarded,
         confirm = "Descartar",
         onConfirm = { confirmExit = false; onClose() },
         onDismiss = { confirmExit = false },

@@ -21,7 +21,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 
 **Crear PDF**
 - Escanear con detección de bordes, recorte y filtros (escáner de documentos de Google)
-- Tomar fotos con la cámara de la app: cada foto es una página, y puedes revisarlas y quitar las que salieron mal. Se conservan hasta que crees el PDF o las descartes
+- Tomar fotos con la cámara de la app: cada foto es una página, y puedes revisarlas y quitar las que salieron mal. Se conservan hasta que guardes el PDF o las descartes
 - Convertir imágenes de la galería, ordenándolas antes
 
 **Herramientas**
@@ -32,7 +32,7 @@ App Android para escanear documentos y trabajar con PDF desde el teléfono. Grat
 - Rotar todas las páginas o solo algunas
 - Proteger con contraseña
 
-Cada herramienta muestra primero el resultado: desde ahí se guarda en la app, se descarga o se comparte. Si se vuelve atrás sin guardar, se descarta.
+La cámara, el escáner y cada herramienta muestran primero el resultado: desde ahí se guarda en la app, se descarga o se comparte. Si se vuelve atrás sin guardar, se descarta.
 
 **Organizar y editar**
 - Buscar, renombrar, eliminar, compartir y descargar en el teléfono (o guardar en otra carpeta)
@@ -68,7 +68,7 @@ El APK queda en `app/build/outputs/apk/debug/`.
 
 ## Pruebas
 
-Hay 73 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 75 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -97,6 +97,7 @@ app/src/main/java/com/unsa/vicscanner/
 ├── MainActivity.kt      navegación y escáner de Google
 ├── HomeScreen.kt        archivos recientes y búsqueda
 ├── CameraScreen.kt      cámara
+├── CaptureState.kt      PDF de la cámara y del escáner sin guardar
 ├── PhotoReview.kt       fotos tomadas: verlas y quitar una
 ├── MergeScreen.kt       unir PDF y fotos
 ├── MergeState.kt        recientes, importados y elegidos al unir

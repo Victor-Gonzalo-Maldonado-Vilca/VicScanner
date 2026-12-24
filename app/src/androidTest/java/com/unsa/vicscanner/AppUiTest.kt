@@ -19,13 +19,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -35,13 +38,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.core.content.FileProvider
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -55,6 +56,7 @@ import com.unsa.vicscanner.data.PdfRender
 import com.unsa.vicscanner.data.ScanQuality
 import com.unsa.vicscanner.data.UserException
 import com.unsa.vicscanner.data.formatSize
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -64,7 +66,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /** Maneja la app como lo haría una persona y comprueba el resultado de cada acción. */
 @RunWith(AndroidJUnit4::class)
@@ -81,6 +82,7 @@ class AppUiTest {
         PdfOps.init(context)
         context.getSharedPreferences("ajustes", Context.MODE_PRIVATE).edit().clear().commit()
         CameraPhotos.dir(context).deleteRecursively()
+        CaptureState.scansDir(context).deleteRecursively()
         docs = File(context.filesDir, "docs").apply { deleteRecursively(); mkdirs() }
         TestPdfs.make(File(docs, "Informe.pdf"), 3, "INFORME")
         TestPdfs.make(File(docs, "Notas.pdf"), 2, "NOTAS")
@@ -1157,7 +1159,26 @@ class AppUiTest {
         rule.onNodeWithTag("obturador").performClick()
         waitText("2 páginas capturadas", 30_000)
         rule.onNodeWithText("Crear PDF (2)").performClick()
-        waitText("1 de 2", 60_000)
+        waitText("PDF creado", 60_000)
+        waitText("1 de 2")
+        assertEquals("todavía no se guarda nada", 3, docs.listFiles()!!.size)
+
+        // Descartar el PDF no borra las fotos
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Las fotos siguen en la cámara", substring = true)
+        rule.onNodeWithText("Descartar").performClick()
+        waitText("2 páginas capturadas")
+        assertEquals(0, drafts())
+        rule.onNodeWithText("Crear PDF (2)").performClick()
+        waitText("PDF creado", 60_000)
+        scenario.recreate() // girar el teléfono no lo pierde
+        waitText("PDF creado")
+        keep()
+        rule.waitUntil(5_000) { CameraPhotos.dir(context).listFiles()!!.isEmpty() }
+        rule.onNodeWithText("Abrir PDF").performClick()
+        waitText("Editar")
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Apunta al documento y toma la foto")
         val created = docs.listFiles()!!.single { it.name.startsWith("Escaneo_") }
         assertEquals(2, PdfOps.pageCount(created))
         assertTrue("el PDF debe contener las fotos", created.length() > 20_000)
@@ -1221,8 +1242,61 @@ class AppUiTest {
         rule.onNodeWithText("Cámara").performClick()
         waitText("2 páginas capturadas")
         rule.onNodeWithText("Crear PDF (2)").performClick()
-        waitText("1 de 2", 60_000)
-        assertEquals("al crear el PDF ya no quedan fotos sueltas", 0, CameraPhotos.dir(context).listFiles()!!.size)
+        waitText("PDF creado", 60_000)
+        assertEquals("sin guardar, las fotos siguen", 2, CameraPhotos.dir(context).listFiles()!!.size)
+        keep()
+        rule.waitUntil(5_000) { CameraPhotos.dir(context).listFiles()!!.isEmpty() }
+        rule.onNodeWithContentDescription("Atrás").performClick() // ya está guardado: vuelve sin preguntar
+        waitText("Apunta al documento y toma la foto")
+        assertEquals("al guardar el PDF ya no quedan fotos sueltas", 0, CameraPhotos.dir(context).listFiles()!!.size)
+    }
+
+    /* ---------- Escáner ---------- */
+
+    /** Entrega a la app un PDF como lo hace el escáner de Google, que no se puede manejar desde aquí. */
+    private fun scan(pages: Int) {
+        val pdf = TestPdfs.make(outside("Escaner.pdf"), pages, "ESCANEO")
+        scenario.onActivity { ViewModelProvider(it)[CaptureState::class.java].scanned(PdfLibrary(context), android.net.Uri.fromFile(pdf)) }
+        waitText("Documento escaneado")
+    }
+
+    private fun relaunch() {
+        scenario.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @Test
+    fun escaneo_se_revisa_y_se_guarda() {
+        scan(2)
+        waitText("1 de 2")
+        assertFalse("ocupa toda la pantalla", exists("Funciones"))
+        assertEquals("todavía no se guarda nada", 3, docs.listFiles()!!.size)
+        relaunch() // cerrar la app no pierde el escaneo
+        waitText("Documento escaneado")
+        keep()
+        val saved = docs.listFiles()!!.single { it.name.startsWith("Escaneo_") }
+        assertEquals(2, PdfOps.pageCount(saved))
+        relaunch()
+        waitText(saved.name)
+        assertFalse("ya guardado, no vuelve a salir", exists("Documento escaneado"))
+        rule.waitUntil(5_000) { CaptureState.scansDir(context).listFiles().orEmpty().isEmpty() }
+    }
+
+    @Test
+    fun escaneo_descartado_no_deja_nada() {
+        scan(1)
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("tendrás que volver a escanear", substring = true)
+        rule.onNodeWithText("Descartar").performClick()
+        waitText("Mis documentos")
+        assertEquals(3, docs.listFiles()!!.size)
+        assertEquals(0, CaptureState.scansDir(context).walk().count { it.isFile })
+        scan(2)
+        keep()
+        rule.onNodeWithText("Abrir PDF").performClick()
+        waitText("Editar")
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Mis documentos")
     }
 
     /* ---------- Lista corta de documentos ---------- */
