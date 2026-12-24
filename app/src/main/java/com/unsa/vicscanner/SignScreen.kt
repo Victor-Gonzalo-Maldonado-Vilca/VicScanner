@@ -72,6 +72,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfDoc
@@ -92,6 +93,15 @@ fun SignScreen(
 ) {
     val state = viewModel { SignState(library, preselected) }
     LaunchedEffect(library) { state.library = library }
+    state.result?.let { draft ->
+        ResultScreen(draft, library, state.viewModelScope, onOpen, onHome, onClose = {
+            // Si se vino del visor y ya está guardado, se vuelve a él
+            val leave = state.direct && draft.settled
+            if (leave) onBack() else state.closeResult()
+        })
+        return
+    }
+
     val doc = state.selectedPdf
 
     if (state.placing && doc != null) {
@@ -116,20 +126,6 @@ fun SignScreen(
                 modifier = Modifier.fillMaxWidth().testTag("aplicar"),
             )
         }
-    }
-
-    state.result?.let { done ->
-        ResultSheet(
-            title = "PDF firmado",
-            done = done,
-            library = library,
-            onOpen = { state.result = null; onOpen(it) },
-            onHome = { state.result = null; onHome() },
-            onDismiss = {
-                state.result = null
-                if (state.direct) onBack() else state.reset()
-            },
-        )
     }
 }
 
@@ -180,10 +176,10 @@ private fun PlaceSignature(state: SignState, doc: PdfDoc, onBack: () -> Unit) {
         val page = state.page
         val (x, y, width) = Triple(state.x, state.y, state.width)
         state.work(context) {
-            val out = state.library.create(PdfLibrary.withSuffix(doc.baseName, "_firmado")) {
+            val out = state.library.draft(PdfLibrary.withSuffix(doc.baseName, "_firmado")) {
                 PdfOps.sign(doc.file, it, image, page, x, y, width)
             }
-            state.result = Done(out.name, "Firma en la página ${page + 1}. El original no cambia.")
+            state.result = Draft("PDF firmado", "Firma en la página ${page + 1}. El original no cambia.", listOf(out))
         }
     }
 

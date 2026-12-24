@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,53 +18,35 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 /** "Dividir PDF": elegir un documento y separarlo por rangos o página por página. */
 @Composable
 fun SplitScreen(library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Unit, onHome: () -> Unit) {
     val context = LocalContext.current
     val state = viewModel { SplitState(library) }
-    val scope = state.viewModelScope
     val working = state.working
+
+    state.result?.let { draft ->
+        ResultScreen(draft, library, state.viewModelScope, onOpen, onHome, onClose = state::closeResult)
+        return
+    }
 
     val doc = state.selectedPdf
     val parsed = state.parsedRanges
     val error = parsed.exceptionOrNull()?.message
     val outputs = state.outputNames
 
-    val created = state.created
-    LaunchedEffect(created) {
-        if (created == null) return@LaunchedEffect
-        state.created = null
-        if (created.size == 1) onOpen(created[0]) else onHome()
-    }
-
     fun split() {
         val source = doc ?: return
         val parts = parsed.getOrNull() ?: return
-        scope.launch(Dispatchers.Main) {
-            state.working = true
-            val files = mutableListOf<File>()
-            try {
-                withContext(Dispatchers.IO) {
-                    PdfOps.split(source.file, parts) { n -> state.library.newFile(outputs[n - 1]).also { files.add(it) } }
-                }
-                state.library.refresh()
-                context.toast(if (files.size == 1) "PDF creado" else "Se crearon ${files.size} PDF")
-                state.created = files.map { it.name }
-            } catch (e: OutOfMemoryError) {
-                files.forEach { it.delete() }
-                context.toast("No hay memoria suficiente para dividir este archivo")
-            } catch (e: Exception) {
-                files.forEach { it.delete() } // no se dejan partes a medias
-                context.toast(failure("No se pudo dividir", e))
-            } finally {
-                state.working = false
-            }
+        val names = outputs
+        state.work(context) {
+            val made = state.library.draft { newFile -> PdfOps.split(source.file, parts) { n -> newFile(names[n - 1]) } }
+            state.result = Draft(
+                title = if (made.size == 1) "PDF creado" else "PDF dividido",
+                detail = if (made.size == 1) "${countOf(made[0].pages, "página")} · ${made[0].size}" else "Toca un archivo para verlo",
+                docs = made,
+            )
         }
     }
 

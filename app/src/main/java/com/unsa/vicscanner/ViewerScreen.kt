@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
@@ -83,6 +85,8 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var sorting by remember { mutableStateOf(false) }
     var annotating by remember { mutableStateOf(false) }
+    val download = rememberDownload(scope)
+    var downloading by remember { mutableStateOf(false) }
     var deletingPages by remember { mutableStateOf(false) }
 
     var fullPage by remember(doc.name) { mutableStateOf<Int?>(null) }
@@ -193,7 +197,7 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                     val free = !doc.locked
                     if (!free) {
                         Text(
-                            "Los PDF con contraseña solo se pueden ver y compartir",
+                            "Los PDF con contraseña solo se pueden ver, descargar y compartir",
                             fontSize = 13.sp,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
@@ -208,12 +212,24 @@ fun ViewerScreen(doc: PdfDoc, library: PdfLibrary, onBack: () -> Unit, onSign: (
                         ActionTile("Anotar", Icons.Outlined.EditNote, { annotating = true }, Modifier.weight(1f), enabled = free)
                     }
                     Spacer(Modifier.height(12.dp))
-                    PrimaryButton(
-                        "Compartir PDF",
-                        onClick = { context.sharePdf(doc.file) },
-                        icon = Icons.Outlined.Share,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SecondaryButton(
+                            "Descargar",
+                            Icons.Outlined.FileDownload,
+                            onClick = {
+                                downloading = true
+                                download(listOf(doc.file)) { downloading = false }
+                            },
+                            enabled = !downloading,
+                            modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                        )
+                        PrimaryButton(
+                            "Compartir",
+                            onClick = { context.sharePdf(doc.file) },
+                            icon = Icons.Outlined.Share,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },

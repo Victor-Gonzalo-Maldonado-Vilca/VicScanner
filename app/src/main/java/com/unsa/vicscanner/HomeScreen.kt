@@ -29,9 +29,10 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Share
@@ -88,6 +89,7 @@ fun HomeScreen(
     var renaming by remember { mutableStateOf<PdfDoc?>(null) }
     var deleting by remember { mutableStateOf<PdfDoc?>(null) }
     var exporting by remember { mutableStateOf<PdfDoc?>(null) }
+    val download = rememberDownload(scope)
     val docs = library.docs
     val filtered = docs.filter { it.name.contains(query.trim(), ignoreCase = true) }
 
@@ -173,6 +175,7 @@ fun HomeScreen(
                 onOpen = { onOpen(doc.name) },
                 onRename = { renaming = doc },
                 onShare = { context.sharePdf(doc.file) },
+                onDownload = { download(listOf(doc.file)) {} },
                 onSaveCopy = {
                     exporting = doc
                     saveCopy.launch(doc.name)
@@ -290,6 +293,7 @@ private fun DocRow(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
+    onDownload: () -> Unit,
     onSaveCopy: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -325,7 +329,8 @@ private fun DocRow(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     MenuItem("Abrir", Icons.Outlined.Visibility) { menu = false; onOpen() }
                     MenuItem("Compartir", Icons.Outlined.Share) { menu = false; onShare() }
-                    MenuItem("Guardar copia", Icons.Outlined.SaveAlt) { menu = false; onSaveCopy() }
+                    MenuItem("Descargar", Icons.Outlined.FileDownload) { menu = false; onDownload() }
+                    MenuItem("Guardar en otra carpeta", Icons.Outlined.FolderOpen) { menu = false; onSaveCopy() }
                     MenuItem("Renombrar", Icons.Outlined.Edit) { menu = false; onRename() }
                     HorizontalDivider()
                     MenuItem("Eliminar", Icons.Outlined.Delete, colors.error) { menu = false; onDelete() }

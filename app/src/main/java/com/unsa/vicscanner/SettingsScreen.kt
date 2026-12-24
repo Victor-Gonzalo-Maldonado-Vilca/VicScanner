@@ -68,7 +68,7 @@ fun SettingsScreen(padding: PaddingValues, prefs: Prefs, library: PdfLibrary) {
             Info(
                 Icons.Outlined.Folder,
                 "${countOf(docs.size, "documento")} · ${formatSize(docs.sumOf { it.sizeBytes })}",
-                "Se guardan solo en este teléfono. Si desinstalas la app se borran: guarda una copia de los importantes.",
+                "Se guardan solo en este teléfono. Si desinstalas la app se borran: descarga los importantes.",
             )
         }
         Section("Acerca de") {

@@ -13,9 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 
-/** Un PDF recién creado y qué contar de él. */
-class Done(val name: String, val detail: String)
-
 /**
  * Base de las herramientas que trabajan con un solo PDF: recientes, importado y elegido, por separado.
  * Es un ViewModel para que girar el teléfono o cambiar de tema no borre lo elegido ni corte el trabajo.
@@ -28,7 +25,9 @@ abstract class PickState(library: PdfLibrary) : ViewModel() {
 
     /** Por qué no se pudo usar el último archivo importado. */
     var notice by mutableStateOf<String?>(null)
-    var result by mutableStateOf<Done?>(null)
+    
+    /** Lo creado, mientras se decide qué hacer con ello. */
+    var result by mutableStateOf<Draft?>(null)
 
     /** Copia temporal del PDF traído del dispositivo: no entra en la biblioteca ni en los recientes. */
     var importedPdf by mutableStateOf<PdfDoc?>(null)
@@ -102,6 +101,14 @@ abstract class PickState(library: PdfLibrary) : ViewModel() {
         }
     }
 
+    /** Cierra el resultado. Si no se guardó, lo elegido se queda como estaba para poder repetir. */
+    fun closeResult() {
+        val settled = result?.settled == true
+        result?.discard()
+        result = null
+        if (settled) reset()
+    }
+
     /** Deja la pantalla lista para otro documento. */
     open fun reset() {
         importedPdf?.file?.delete()
@@ -111,6 +118,8 @@ abstract class PickState(library: PdfLibrary) : ViewModel() {
     }
 
     override fun onCleared() {
-        if (!working) importedPdf?.file?.delete()
+        if (working) return
+        importedPdf?.file?.delete()
+        result?.discard()
     }
 }

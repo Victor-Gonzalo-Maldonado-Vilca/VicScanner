@@ -36,6 +36,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,18 +50,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unsa.vicscanner.data.Images
 import com.unsa.vicscanner.data.PdfDoc
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.ScanQuality
-import com.unsa.vicscanner.data.formatSize
 import java.io.File
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 
 /** Fotos elegidas para "Imágenes a PDF", en orden. Son copias temporales. */
 class ImagesState(library: PdfLibrary) : PickState(library) {
@@ -105,6 +105,11 @@ fun ImagesScreen(library: PdfLibrary, quality: ScanQuality, onBack: () -> Unit, 
     val context = LocalContext.current
     val state = viewModel { ImagesState(library) }
     LaunchedEffect(library) { state.library = library }
+    state.result?.let { draft ->
+        ResultScreen(draft, library, state.viewModelScope, onOpen, onHome, onClose = state::closeResult)
+        return
+    }
+
     val photos = state.photos
     val working = state.working
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -131,10 +136,10 @@ fun ImagesScreen(library: PdfLibrary, quality: ScanQuality, onBack: () -> Unit, 
         val list = photos.map { File(it) }
         val name = state.outName.ifBlank { state.suggested }
         state.work(context) {
-            val out = state.library.create(name) {
+            val out = state.library.draft(name) {
                 PdfOps.imagesToPdf(list.size, it, quality.jpeg) { i -> Images.decode(list[i], quality.maxDim) }
             }
-            state.result = Done(out.name, "${pageCount(list.size)} · ${formatSize(out.length())}")
+            state.result = Draft("PDF creado", "${countOf(list.size, "página")} · ${out.size}", listOf(out))
         }
     }
 
@@ -228,17 +233,4 @@ fun ImagesScreen(library: PdfLibrary, quality: ScanQuality, onBack: () -> Unit, 
             }
         }
     }
-
-    state.result?.let { done ->
-        ResultSheet(
-            title = "PDF creado",
-            done = done,
-            library = library,
-            onOpen = { state.result = null; onOpen(it) },
-            onHome = { state.result = null; onHome() },
-            onDismiss = { state.result = null; state.reset() },
-        )
-    }
 }
-
-private fun pageCount(n: Int) = if (n == 1) "1 página" else "$n páginas"

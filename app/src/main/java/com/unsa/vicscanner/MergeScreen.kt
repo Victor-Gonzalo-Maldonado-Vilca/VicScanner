@@ -60,10 +60,10 @@ import com.unsa.vicscanner.data.PdfOps
 import com.unsa.vicscanner.data.PdfRender
 import com.unsa.vicscanner.data.ScanQuality
 import com.unsa.vicscanner.data.formatSize
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** "Unir PDF": elegir documentos y fotos, ordenarlos y juntarlos en un archivo. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,6 +78,11 @@ fun MergeScreen(
     val context = LocalContext.current
     val state = viewModel { MergeState(library) }
     LaunchedEffect(library) { state.library = library }
+    state.result?.let { draft ->
+        ResultScreen(draft, library, state.viewModelScope, onOpen, onHome, onClose = state::closeResult)
+        return
+    }
+
     val scope = state.viewModelScope
     val working = state.working
     val optimize = state.optimize
@@ -140,26 +145,17 @@ fun MergeScreen(
                 val lost = list.firstOrNull { !it.file.exists() }
                 if (lost != null) throw com.unsa.vicscanner.data.UserException("ya no se encuentra \"${lost.name}\"")
                 var before = 0L
-                val out = withContext(Dispatchers.IO) {
-                    val out = library.newFile(outName)
-                    try {
-                        PdfOps.merge(list.map { it.file }, out)
-                        before = out.length()
-                        if (small) PdfOps.optimizeImages(out)
-                    } catch (e: Throwable) {
-                        out.delete()
-                        throw e
-                    }
-                    out
+                val out = state.library.draft(outName) { file ->
+                    PdfOps.merge(list.map { it.file }, file)
+                    before = file.length()
+                    if (small) PdfOps.optimizeImages(file)
                 }
-                state.library.refresh()
-                val pages = state.library.docs.firstOrNull { it.name == out.name }?.pages ?: list.sumOf { it.pages }
                 val size = when {
-                    !small -> formatSize(out.length())
-                    out.length() < before -> "${formatSize(before)} → ${formatSize(out.length())}"
-                    else -> "${formatSize(out.length())} (no se pudo reducir más)"
+                    !small -> out.size
+                    out.sizeBytes < before -> "${formatSize(before)} → ${out.size}"
+                    else -> "${out.size} (no se pudo reducir más)"
                 }
-                state.result = Done(out.name, "$pages páginas · $size")
+                state.result = Draft("PDF unido", "${countOf(out.pages, "página")} · $size", listOf(out))
             } catch (e: OutOfMemoryError) {
                 context.toast("No hay memoria suficiente para unir archivos tan grandes")
             } catch (e: Exception) {
@@ -318,20 +314,6 @@ fun MergeScreen(
             onDismiss = { state.asking.remove(doc) },
         )
     } }
-
-    state.result?.let { done ->
-        ResultSheet(
-            title = "PDF unido",
-            done = done,
-            library = library,
-            onOpen = { state.result = null; onOpen(it) },
-            onHome = { state.result = null; onHome() },
-            onDismiss = {
-                state.result = null
-                state.reset()
-            },
-        )
-    }
 }
 
 private val PdfDoc.isPhoto get() = !file.extension.equals("pdf", ignoreCase = true)

@@ -34,10 +34,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unsa.vicscanner.data.PdfLibrary
 import com.unsa.vicscanner.data.PdfOps
-import com.unsa.vicscanner.data.formatSize
 import java.io.File
 
 private class Level(val label: String, val detail: String, val apply: (input: File, out: File) -> Unit)
@@ -61,6 +61,11 @@ private val levels = listOf(
 fun ToolScreen(tool: Tool, library: PdfLibrary, onBack: () -> Unit, onOpen: (String) -> Unit, onHome: () -> Unit) {
     val context = LocalContext.current
     val state = viewModel { ToolState(library, tool) }
+    state.result?.let { draft ->
+        ResultScreen(draft, library, state.viewModelScope, onOpen, onHome, onClose = state::closeResult)
+        return
+    }
+
     val doc = state.selectedPdf
 
     fun run() {
@@ -71,30 +76,34 @@ fun ToolScreen(tool: Tool, library: PdfLibrary, onBack: () -> Unit, onOpen: (Str
                 Tool.VIEW -> {
                     // El visor trabaja con los PDF de la app: uno importado se guarda (o se usa el que ya sea idéntico)
                     val file = if (source.file == state.importedPdf?.file) state.library.adopt(source.file) else source.file
-                    state.result = Done(file.name, "")
+                    state.opened = file.name
                 }
                 Tool.COMPRESS -> {
-                    val out = state.library.create(name) { levels[state.level].apply(source.file, it) }
-                    if (out.length() >= source.sizeBytes) {
-                        out.delete()
-                        state.library.refresh()
+                    val out = state.library.draft(name) { levels[state.level].apply(source.file, it) }
+                    if (out.sizeBytes >= source.sizeBytes) {
+                        out.file.parentFile?.deleteRecursively()
                         context.toast(
                             "No se pudo reducir más" + if (state.level < levels.lastIndex) ". Prueba con Máxima compresión" else "",
                         )
                     } else {
-                        val saved = 100 - out.length() * 100 / source.sizeBytes
-                        state.result = Done(out.name, "${source.size} → ${formatSize(out.length())} ($saved % menos)")
+                        val saved = 100 - out.sizeBytes * 100 / source.sizeBytes
+                        state.result = Draft("PDF comprimido", "${source.size} → ${out.size} ($saved % menos)", listOf(out))
                     }
                 }
                 Tool.ROTATE -> {
                     val pages = state.pagesToRotate.getOrThrow()
-                    val out = state.library.create(name) { PdfOps.rotate(source.file, it, state.degrees, pages) }
-                    state.result = Done(out.name, if (pages.size == 1) "1 página girada" else "${pages.size} páginas giradas")
+                    val out = state.library.draft(name) { PdfOps.rotate(source.file, it, state.degrees, pages) }
+                    state.result = Draft("Páginas rotadas", countOf(pages.size, "página girada", "páginas giradas"), listOf(out))
                 }
                 Tool.PROTECT -> {
                     val password = state.password
-                    val out = state.library.create(name) { PdfOps.protect(source.file, it, password) }
-                    state.result = Done(out.name, "Pedirá la contraseña al abrirlo. El original sigue sin ella.")
+                    val out = state.library.draft(name) { PdfOps.protect(source.file, it, password) }
+                    state.result = Draft(
+                        "PDF protegido",
+                        "Pedirá la contraseña al abrirlo. El original sigue sin ella.",
+                        listOf(out),
+                        preview = source, // el nuevo no se puede dibujar sin la contraseña
+                    )
                 }
                 else -> Unit
             }
@@ -154,24 +163,11 @@ fun ToolScreen(tool: Tool, library: PdfLibrary, onBack: () -> Unit, onOpen: (Str
         )
     }
 
-    state.result?.let { done ->
-        if (tool == Tool.VIEW) {
-            LaunchedEffect(done) {
-                state.result = null
-                onOpen(done.name)
-            }
-        } else ResultSheet(
-            title = when (tool) {
-                Tool.COMPRESS -> "PDF comprimido"
-                Tool.ROTATE -> "Páginas rotadas"
-                else -> "PDF protegido"
-            },
-            done = done,
-            library = library,
-            onOpen = { state.result = null; onOpen(it) },
-            onHome = { state.result = null; onHome() },
-            onDismiss = { state.result = null; state.reset() },
-        )
+    state.opened?.let { name ->
+        LaunchedEffect(name) {
+            state.opened = null
+            onOpen(name)
+        }
     }
 }
 

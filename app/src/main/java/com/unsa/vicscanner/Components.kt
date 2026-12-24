@@ -146,6 +146,18 @@ fun Context.findActivity(): Activity? {
     return null
 }
 
+/** Comparte uno o varios PDF. */
+fun Context.sharePdfs(files: List<File>) {
+    if (files.size == 1) return sharePdf(files[0])
+    val uris = files.map { FileProvider.getUriForFile(this, "$packageName.fileprovider", it) }
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "application/pdf"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    startActivity(Intent.createChooser(send, "Compartir ${files.size} PDF"))
+}
+
 /** Abre el menú del sistema para compartir el archivo PDF. */
 fun Context.sharePdf(file: File) {
     val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)

@@ -15,9 +15,6 @@ class SplitState(library: PdfLibrary) : PickState(library) {
     var ranges by mutableStateOf("")
     var baseName by mutableStateOf("")
 
-    /** PDF creados: cuando deja de ser null, la pantalla se cierra. */
-    var created by mutableStateOf<List<String>?>(null)
-
     override val verb = "dividir"
 
     override fun blocked(doc: PdfDoc): String? = when {
@@ -44,6 +41,12 @@ class SplitState(library: PdfLibrary) : PickState(library) {
             val taken = library.docs.mapTo(HashSet()) { it.name }
             return splitNames(baseName.ifBlank { doc.baseName }, parts, byPage = ranges.isBlank(), taken)
         }
+
+    override fun reset() {
+        super.reset()
+        ranges = ""
+        baseName = ""
+    }
 }
 
 /** "Base_parte_1-2.pdf" por cada rango, o "Base_pag_1.pdf" si va página por página. */

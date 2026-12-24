@@ -4,13 +4,17 @@ import android.Manifest
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.ClipData
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.provider.MediaStore
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -94,7 +98,13 @@ class AppUiTest {
     private fun exists(text: String, substring: Boolean = false) =
         rule.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
     private fun waitText(text: String, timeout: Long = 20_000, substring: Boolean = false) =
-        rule.waitUntil(timeout) { exists(text, substring) }
+        try {
+            rule.waitUntil(timeout) { exists(text, substring) }
+        } catch (e: ComposeTimeoutException) {
+            val seen = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+                .flatMap { it.config[SemanticsProperties.Text] }
+            throw AssertionError("No aparece \"$text\". En pantalla: $seen", e)
+        }
     private fun file(name: String) = File(docs, name)
     private fun unlockedCopies() = PdfLibrary.unlockedDir(context).listFiles()!!.size
     private fun zoom(page: Int): String? = rule.onAllNodes(hasTestTag("pagina_completa_$page")).fetchSemanticsNodes()
@@ -203,7 +213,7 @@ class AppUiTest {
     fun visualizar_muestra_las_paginas() {
         rule.onNodeWithText("Informe.pdf").performClick()
         waitText("1 de 3")
-        rule.onNodeWithText("Compartir PDF").assertIsDisplayed()
+        rule.onNodeWithText("Compartir").assertIsDisplayed()
         rule.onNodeWithContentDescription("Cambiar vista").performClick()
         waitText("1 de 3")
         rule.onNodeWithContentDescription("Atrás").performClick()
@@ -238,7 +248,7 @@ class AppUiTest {
         page.performTouchInput { swipeLeft() }
         waitText("2 de 3")
         rule.onNodeWithContentDescription("Cerrar página").performClick()
-        waitText("Compartir PDF")
+        waitText("Compartir")
     }
 
     @Test
@@ -264,7 +274,7 @@ class AppUiTest {
         rule.onNodeWithText("Rotar", substring = true).performClick()
         rule.waitUntil(15_000) { runCatching { rotations("Informe.pdf") }.getOrNull() == listOf(90, 0) }
         rule.onNodeWithText("Listo").performClick()
-        rule.onNodeWithText("Compartir PDF").assertIsDisplayed()
+        rule.onNodeWithText("Compartir").assertIsDisplayed()
     }
 
     private fun pageOrder(name: String): List<Int> =
@@ -313,7 +323,7 @@ class AppUiTest {
         rule.onNodeWithText("Después").assertIsNotEnabled()
         assertEquals("nada cambia hasta guardar", listOf(1, 2, 3), pageOrder("Informe.pdf"))
         rule.onNodeWithText("Guardar orden").performClick()
-        waitText("Compartir PDF")
+        waitText("Compartir")
         assertEquals(listOf(3, 2, 1), pageOrder("Informe.pdf"))
     }
 
@@ -326,7 +336,7 @@ class AppUiTest {
         rule.onNodeWithContentDescription("Salir de ordenar").performClick()
         waitText("¿Salir sin guardar?")
         rule.onNodeWithText("Salir").performClick()
-        waitText("Compartir PDF")
+        waitText("Compartir")
         assertEquals(listOf(1, 2), pageOrder("Notas.pdf"))
     }
 
@@ -339,7 +349,7 @@ class AppUiTest {
         openSorter("Largo.pdf", 24)
         dragPage(1, null, hold = 6_000)
         rule.onNodeWithText("Guardar orden").performClick()
-        waitText("Compartir PDF")
+        waitText("Compartir")
         val order = pageOrder("Largo.pdf")
         assertEquals((1..24).toList(), order.sorted())
         assertTrue("la página 1 debe acabar en la última fila: $order", order.indexOf(1) >= 21)
@@ -390,7 +400,137 @@ class AppUiTest {
     private fun applyMerge() {
         apply()
         waitText("PDF unido", 60_000)
+        keep()
         rule.onNodeWithText("Abrir PDF").performClick()
+        waitText("Editar")
+    }
+
+    /** Guarda en la app el resultado que se está viendo. */
+    private fun keep() {
+        waitText("Vista previa: todavía no se ha guardado")
+        rule.onNodeWithTag("guardar").performClick()
+        waitText("Guardado en Mis documentos")
+    }
+
+    private fun drafts() = PdfLibrary.draftsDir(context).walk().count { it.isFile }
+
+    /** Contenido de las descargas ya terminadas con ese nombre; después las borra. */
+    private fun takeDownloads(name: String): List<ByteArray> {
+        val uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val resolver = context.contentResolver
+        val found = mutableListOf<android.net.Uri>()
+        resolver.query(
+            uri, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0", arrayOf(name), null,
+        )!!.use {
+            while (it.moveToNext()) {
+                found += ContentUris.withAppendedId(uri, it.getLong(0))
+                android.util.Log.i("PruebaDescarga", "$name tamaño anotado: ${it.getLong(1)}")
+            }
+        }
+        return found.map { item ->
+            // Se lee el archivo: el tamaño que anota Android puede tardar un instante en actualizarse
+            val bytes = resolver.openInputStream(item)!!.use { it.readBytes() }
+            android.util.Log.i("PruebaDescarga", "$name tamaño real: ${bytes.size}")
+            resolver.delete(item, null, null)
+            bytes
+        }
+    }
+
+    @Test
+    fun resultado_sin_guardar_se_descarta_y_conserva_lo_elegido() {
+        openTool("Unir PDF")
+        rule.onNodeWithText("Notas.pdf").performClick()
+        rule.onNodeWithText("Informe.pdf").performClick()
+        apply()
+        waitText("PDF unido", 60_000)
+        waitText("1 de 5")
+        assertEquals("todavía no se guarda nada", 3, docs.listFiles()!!.size)
+        rule.onNodeWithTag("pagina_1").performClick() // se puede ampliar antes de decidir
+        waitZoom(1, "Zoom 100 %")
+        rule.onNodeWithContentDescription("Cerrar página").performClick()
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("¿Salir sin guardar?")
+        rule.onNodeWithText("Cancelar").performClick()
+        rule.waitUntil(5_000) { !exists("¿Salir sin guardar?") }
+        waitText("PDF unido")
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        rule.onNodeWithText("Descartar").performClick()
+        waitText("Unir 2 PDFs", substring = true)
+        assertEquals(listOf("Notas.pdf", "Informe.pdf"), chips(2))
+        assertEquals(3, docs.listFiles()!!.size)
+        assertEquals("no quedan copias temporales", 0, drafts())
+    }
+
+    @Test
+    fun resultado_se_descarga_sin_guardarlo_en_la_app() {
+        val name = "Prueba descarga.pdf"
+        takeDownloads(name)
+        openTool("Rotar páginas")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        rule.onNodeWithTag("campo_nombre").performTextInput("Prueba descarga")
+        apply()
+        waitText("Páginas rotadas")
+        scenario.recreate() // girar el teléfono no pierde el resultado
+        waitText("Páginas rotadas")
+        rule.onNodeWithText("Descargar").performClick()
+        waitText("Guardado en la carpeta Descargas del teléfono")
+        rule.onNodeWithText("Descargado").assertIsNotEnabled()
+        val copies = takeDownloads(name)
+        assertEquals(1, copies.size)
+        assertEquals("llega entero", 3, PDDocument.load(copies[0]).use { it.numberOfPages })
+        assertEquals("en la app no entra", 3, docs.listFiles()!!.size)
+        rule.onNodeWithContentDescription("Atrás").performClick() // ya está a salvo: sale sin preguntar
+        waitText("Gira todo el documento o algunas páginas")
+        rule.onNodeWithTag("aplicar").assertIsNotEnabled()
+        assertEquals(0, drafts())
+    }
+
+    @Test
+    fun visor_descarga_el_documento() {
+        file("Notas.pdf").renameTo(file("Prueba visor.pdf"))
+        scenario.recreate()
+        waitText("Prueba visor.pdf")
+        takeDownloads("Prueba visor.pdf")
+        rule.onNodeWithText("Prueba visor.pdf").performClick()
+        waitText("1 de 2")
+        rule.onNodeWithText("Descargar").performClick()
+        var copies = emptyList<ByteArray>()
+        rule.waitUntil(10_000) { copies = takeDownloads("Prueba visor.pdf"); copies.isNotEmpty() }
+        assertEquals(1, copies.size)
+        assertTrue("la copia es idéntica", copies[0].contentEquals(file("Prueba visor.pdf").readBytes()))
+    }
+
+    @Test
+    fun dividir_comparte_todas_las_partes_juntas() {
+        openTool("Dividir PDF")
+        rule.onNodeWithText("Informe.pdf").performClick()
+        apply()
+        waitText("PDF dividido")
+        rule.onNodeWithText("Informe_pag_2.pdf").performClick() // cada parte se puede ver
+        waitZoom(1, "Zoom 100 %")
+        rule.onNodeWithContentDescription("Cerrar página").performClick()
+        var sent: Intent? = null
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_CHOOSER) return null
+                @Suppress("DEPRECATION")
+                sent = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                return Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+            }
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.addMonitor(monitor)
+        try {
+            rule.onNodeWithText("Compartir").performClick()
+            rule.waitUntil(5_000) { sent != null }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, sent!!.action)
+        @Suppress("DEPRECATION")
+        assertEquals(3, sent!!.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM)!!.size)
+        assertEquals("compartir no guarda", 3, docs.listFiles()!!.size)
     }
     private fun chip(position: Int): String = rule.onNodeWithTag("ficha_$position").fetchSemanticsNode()
         .config[SemanticsProperties.ContentDescription].joinToString().substringAfter(": ")
@@ -581,7 +721,7 @@ class AppUiTest {
     }
 
     @Test
-    fun unir_optimizado_pesa_menos_y_vuelve_a_inicio() {
+    fun unir_optimizado_pesa_menos() {
         openTool("Unir PDF")
         rule.onNodeWithText("Fotos.pdf").performClick()
         rule.onNodeWithText("Informe.pdf").performClick()
@@ -590,12 +730,12 @@ class AppUiTest {
         apply()
         waitText("PDF unido", 60_000)
         assertTrue(exists("→", substring = true))
+        keep()
         assertTrue(file("Ligero.pdf").length() < file("Fotos.pdf").length() * 3 / 4)
         assertEquals(5, pages("Ligero.pdf"))
         assertTrue("el texto sigue siendo texto", text("Ligero.pdf").contains("INFORME pagina 3"))
-        rule.onNodeWithText("Ver en Inicio").performClick()
-        waitText("Mis documentos")
-        waitText("Ligero.pdf")
+        rule.onNodeWithText("Abrir PDF").performClick()
+        waitText("Editar")
     }
 
     @Test
@@ -656,6 +796,10 @@ class AppUiTest {
         waitText("Dividir en 2 PDFs")
         waitText("Generará: Informe_parte_1-2.pdf, Informe_parte_3.pdf")
         apply()
+        waitText("PDF dividido")
+        waitText("2 archivos")
+        keep()
+        rule.onNodeWithText("Ver en Inicio").performClick()
         waitText("Mis documentos")
         waitText("Informe_parte_1-2.pdf")
         waitText("Informe_parte_3.pdf")
@@ -674,7 +818,9 @@ class AppUiTest {
         waitText("Generará: Informe_pag_1.pdf", substring = true)
         rule.onNodeWithTag("campo_base").performTextInput("Tema")
         apply()
+        waitText("PDF dividido")
         waitText("Tema_pag_3.pdf")
+        keep()
         assertEquals(listOf(1, 1, 1), (1..3).map { pages("Tema_pag_$it.pdf") })
     }
 
@@ -722,6 +868,9 @@ class AppUiTest {
         rule.onNodeWithText("Ver todos (15)").assertIsDisplayed()
         apply()
         waitText("1 de 2")
+        keep()
+        rule.onNodeWithText("Abrir PDF").performClick()
+        waitText("Editar")
         assertTrue(text("Notas_parte_2-3.pdf").contains("FUERA pagina 3"))
         assertEquals("solo se guarda la parte", 16, docs.listFiles()!!.size)
         rule.waitUntil(5_000) { copied() == 0 }
@@ -734,6 +883,7 @@ class AppUiTest {
         rule.onNodeWithText("180°").performClick()
         apply()
         waitText("Informe_rotado.pdf")
+        keep()
         assertEquals(listOf(180, 180, 180), rotations("Informe_rotado.pdf"))
         assertEquals(listOf(0, 0, 0), rotations("Informe.pdf"))
     }
@@ -751,6 +901,7 @@ class AppUiTest {
         rule.onNodeWithTag("campo_nombre").performTextInput("Girado")
         apply()
         waitText("2 páginas giradas")
+        keep()
         assertEquals(listOf(90, 0, 90), rotations("Girado.pdf"))
     }
 
@@ -774,6 +925,7 @@ class AppUiTest {
         rule.onNodeWithTag("campo_nombre").performTextInput("Album")
         apply()
         waitText("PDF creado", 60_000)
+        keep()
         val sizes = PdfRender.pageSizes(file("Album.pdf"))
         assertEquals("la horizontal va primero", listOf(true, false), sizes.map { it.first > it.second })
         assertTrue("las originales no se tocan", files.all { it.exists() })
@@ -811,6 +963,7 @@ class AppUiTest {
         rule.onNodeWithText("Máxima compresión").performClick()
         apply()
         waitText("Fotos_comprimido.pdf", 60_000)
+        keep()
         val before = file("Fotos.pdf").length()
         val after = file("Fotos_comprimido.pdf").length()
         assertTrue("debe pesar menos: $before -> $after", after < before / 2)
@@ -825,7 +978,8 @@ class AppUiTest {
         Thread.sleep(1500)
         rule.waitUntil(30_000) { !exists("Procesando", substring = true) }
         Thread.sleep(500)
-        assertFalse("un PDF de texto no mejora al convertirlo en imágenes", file("Informe_comprimido.pdf").exists())
+        assertFalse("un PDF de texto no mejora al convertirlo en imágenes", exists("PDF comprimido"))
+        assertEquals(0, drafts())
     }
 
     @Test
@@ -842,6 +996,8 @@ class AppUiTest {
         rule.onNodeWithTag("campo_clave_repetida").performTextReplacement("abcd1234")
         apply()
         waitText("PDF protegido")
+        waitText("1 de 2") // se ve sin pedir la contraseña que se acaba de poner
+        keep()
         rule.onNodeWithText("Abrir PDF").performClick()
         waitText("Este PDF está protegido")
         assertEquals(-1, PdfRender.pageCount(file("Notas_protegido.pdf")))
@@ -921,6 +1077,7 @@ class AppUiTest {
         waitText("Firmar página 3")
         apply()
         waitText("PDF firmado")
+        keep()
         val x = at.x - 0.15f..at.x + 0.15f
         val y = at.y - 0.06f..at.y + 0.06f
         assertTrue("la firma queda donde se puso", ink("Informe_firmado.pdf", 2, x, y) > 20)
@@ -956,9 +1113,11 @@ class AppUiTest {
         rule.waitUntil(5_000) { placed().width > clean.width * 1.3f }
         apply()
         waitText("PDF firmado")
+        keep()
         assertTrue(ink("Notas_firmado.pdf", 0, 0.3f..1f, 0.6f..1f) > 20)
-        // Se cierra el panel y queda lista para otro documento
-        rule.onNodeWithText("Ver en Inicio").performClick()
+        // Al volver, queda lista para otro documento
+        rule.onNodeWithContentDescription("Atrás").performClick()
+        waitText("Elige el PDF que deseas firmar")
         waitText("Notas_firmado.pdf")
     }
 
@@ -1094,6 +1253,7 @@ class AppUiTest {
         rule.onNodeWithTag("campo_rangos").performTextInput("1-2")
         apply()
         waitText("Informe_parte_1-2.pdf")
+        keep()
         assertEquals(2, pages("Informe_parte_1-2.pdf"))
     }
 

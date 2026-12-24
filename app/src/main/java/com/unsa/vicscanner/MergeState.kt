@@ -22,7 +22,7 @@ class MergeState(library: PdfLibrary) : ViewModel() {
     /** Nombre escrito a mano; null = el sugerido. */
     var customName by mutableStateOf<String?>(null)
     var optimize by mutableStateOf(false)
-    var result by mutableStateOf<Done?>(null)
+    var result by mutableStateOf<Draft?>(null)
 
     /** PDF que esperan su contraseña. */
     val asking = mutableStateListOf<PdfDoc>()
@@ -83,10 +83,20 @@ class MergeState(library: PdfLibrary) : ViewModel() {
     }
 
     override fun onCleared() {
-        if (!working) deleteTempFiles()
+        if (working) return
+        deleteTempFiles()
+        result?.discard()
     }
 
     private fun deleteTempFiles() = (importedPdfs + unlocked.values).forEach { it.file.delete() }
+
+    /** Cierra el resultado. Si no se guardó, lo elegido se queda como estaba para poder repetir. */
+    fun closeResult() {
+        val settled = result?.settled == true
+        result?.discard()
+        result = null
+        if (settled) reset()
+    }
 
     /** Deja la pantalla lista para otra unión. */
     fun reset() {

@@ -68,8 +68,14 @@ fun PrimaryButton(
 
 /** Botón secundario, con borde. */
 @Composable
-fun SecondaryButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick = onClick, shape = ButtonShape, modifier = modifier.heightIn(min = 50.dp)) {
+fun SecondaryButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    OutlinedButton(onClick = onClick, enabled = enabled, shape = ButtonShape, modifier = modifier.heightIn(min = 50.dp)) {
         Icon(icon, null, Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)

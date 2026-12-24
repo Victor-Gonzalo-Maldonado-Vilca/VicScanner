@@ -11,6 +11,8 @@ const val MIN_PASSWORD = 4
 
 /** Opciones de las herramientas sencillas: Visualizar, Comprimir, Rotar y Proteger. */
 class ToolState(library: PdfLibrary, val tool: Tool) : PickState(library) {
+    /** Visualizar no crea nada: abre directamente este documento. */
+    var opened by mutableStateOf<String?>(null)
     var outName by mutableStateOf("")
     var level by mutableStateOf(1)
     var degrees by mutableStateOf(90)

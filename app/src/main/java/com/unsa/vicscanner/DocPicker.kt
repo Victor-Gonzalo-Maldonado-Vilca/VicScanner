@@ -182,6 +182,7 @@ fun PickRow(
     onClick: () -> Unit,
     nameLines: Int = 2,
     blocked: String? = null,
+    selectable: Boolean = true,
 ) {
     val fade = Modifier.alpha(if (blocked != null) 0.5f else 1f)
     val isSelected = order > 0
@@ -225,7 +226,7 @@ fun PickRow(
                         Text(if (showOrder) "$order" else "✓", color = colors.onPrimary, fontSize = 13.sp)
                     }
                 }
-            } else if (enabled && blocked == null) {
+            } else if (selectable && enabled && blocked == null) {
                 Box(Modifier.size(26.dp).padding(2.dp).border(1.5.dp, colors.outline, CircleShape))
             }
         }

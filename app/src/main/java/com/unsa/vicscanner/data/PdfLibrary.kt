@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -45,12 +47,17 @@ class PdfLibrary(private val context: Context) {
     var loaded by mutableStateOf(false)
         private set
 
+    private val reading = Mutex()
+
+    /** De una en una: si coincidieran dos lecturas, la más antigua podría borrar de la lista lo recién guardado. */
     suspend fun refresh() = withContext(Dispatchers.IO) {
-        docs = dir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
-            .orEmpty()
-            .sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name })
-            .map { PdfDoc(it, it.lastModified(), it.length(), PdfRender.pageCount(it)) }
-        loaded = true
+        reading.withLock {
+            docs = dir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) }
+                .orEmpty()
+                .sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name })
+                .map { PdfDoc(it, it.lastModified(), it.length(), PdfRender.pageCount(it)) }
+            loaded = true
+        }
     }
 
     /** Devuelve un archivo que no existe todavía, con nombre limpio y terminado en .pdf. */
@@ -120,17 +127,41 @@ class PdfLibrary(private val context: Context) {
         out
     }
 
-    /** Crea un PDF nuevo con ese nombre; si algo falla, no deja un archivo a medias. */
-    suspend fun create(name: String, write: (File) -> Unit): File = withContext(Dispatchers.IO) {
-        val out = newFile(name)
+    /**
+     * Crea PDF temporales, que no entran en la biblioteca hasta llamar a [keep]. `write` recibe una función que da
+     * un archivo nuevo para cada nombre. Si algo falla, no deja nada a medias.
+     */
+    suspend fun draft(write: (newFile: (String) -> File) -> Unit): List<PdfDoc> = withContext(Dispatchers.IO) {
+        val folder = File(draftsDir(context), System.nanoTime().toString()).apply { mkdirs() }
+        val files = mutableListOf<File>()
         try {
-            write(out)
+            write { name -> newFile(name, folder).also { files.add(it) } }
+            files.map { PdfDoc(it, it.lastModified(), it.length(), PdfRender.pageCount(it)) }
         } catch (e: Throwable) {
-            out.delete()
+            folder.deleteRecursively()
+            throw e
+        }
+    }
+
+    /** Lo mismo para un solo PDF. */
+    suspend fun draft(name: String, write: (File) -> Unit): PdfDoc = draft { newFile -> write(newFile(name)) }.first()
+
+    /** Guarda en la biblioteca una copia de cada archivo: todos o ninguno. */
+    suspend fun keep(files: List<File>): List<File> = withContext(Dispatchers.IO) {
+        val kept = mutableListOf<File>()
+        try {
+            val now = System.currentTimeMillis() // la misma hora para todos: así salen ordenados por nombre
+            for (file in files) {
+                val out = newFile(file.name).also { kept.add(it) }
+                file.copyTo(out)
+                out.setLastModified(now)
+            }
+        } catch (e: Throwable) {
+            kept.forEach { it.delete() }
             throw e
         }
         refresh()
-        out
+        kept
     }
 
     private fun sameContent(a: File, b: File): Boolean =
@@ -160,6 +191,9 @@ class PdfLibrary(private val context: Context) {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
+
+        /** Resultados de las herramientas que todavía no se han guardado. */
+        fun draftsDir(context: Context): File = Images.mergeDir(context, "resultado")
 
         /** Copias temporales sin contraseña de los PDF protegidos; solo existen mientras se ven. */
         fun unlockedDir(context: Context): File = File(context.cacheDir, "abiertos").apply { mkdirs() }

@@ -34,6 +34,13 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("2.2", "Primero lo ves, luego lo guardas", listOf(
+        "Todas las herramientas muestran el resultado antes de guardarlo: revisa las páginas y amplíalas.",
+        "Tú decides: guardarlo en la app, descargarlo en el teléfono o compartirlo.",
+        "Si no te convence, vuelve atrás: se descarta y lo que elegiste sigue ahí.",
+        "Dividir enseña la lista de archivos y los guarda, descarga o comparte juntos.",
+        "Nuevo botón Descargar en el visor y en el menú de cada documento.",
+    )),
     Release("2.1", "Más clara y ordenada", listOf(
         "Inicio renovado: Escanear documento es la acción principal y explica qué hace.",
         "Tus documentos salen en tarjetas, con páginas, tamaño y fecha en una sola línea.",
