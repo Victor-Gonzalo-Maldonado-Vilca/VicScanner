@@ -36,6 +36,10 @@ class Release(val version: String, val title: String, val changes: List<String>)
  * pequeña: segundo número, 1.4 → 1.5), sumar 1 a `versionCode` y agregar aquí su entrada arriba del todo.
  */
 val releases = listOf(
+    Release("4.2", "Pásala a quien quieras", listOf(
+        "Nuevo botón Compartir VicScanner en Ajustes: envía la app por WhatsApp, Drive, Quick Share o la que prefieras.",
+        "Solo se envía la app. Tus documentos se quedan en tu teléfono.",
+    )),
     Release("4.1", "Tus documentos a salvo", listOf(
         "Nueva copia de seguridad en Ajustes: todos los documentos de Inicio en un solo archivo.",
         "Elige dónde guardarla: en el teléfono, en Drive o donde quieras. La app comprueba que esté completa.",

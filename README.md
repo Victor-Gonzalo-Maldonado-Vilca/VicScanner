@@ -44,6 +44,7 @@ La cámara, el escáner y cada herramienta muestran primero el resultado: desde 
 - Cambiar el orden de las páginas arrastrándolas
 - Rotar o eliminar páginas sueltas y añadir notas de texto desde el visor
 - Tema claro, oscuro o automático, y tres calidades para las fotos
+- Compartir la app desde Ajustes: envía el APK instalado, sin documentos. Quien lo recibe debe permitir instalar apps de origen desconocido
 
 **Archivos del teléfono**
 - Pestaña Archivos: PDF, Word, Excel, PowerPoint y textos de Descargas, WhatsApp, la tarjeta SD y otras carpetas
@@ -90,7 +91,7 @@ El APK firmado no se instala encima del de desarrollo (`assembleDebug`): hay que
 
 ## Pruebas
 
-Hay 88 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
+Hay 89 pruebas instrumentadas que manejan la interfaz y comprueban los PDF generados. Necesitan un emulador:
 
 ```
 .\gradlew.bat connectedDebugAndroidTest
@@ -149,6 +150,7 @@ app/src/main/java/com/unsa/vicscanner/
 ├── OpenPdfActivity.kt   recibe los PDF de "Abrir con"
 ├── BackupState.kt       guardar y recuperar la copia de seguridad
 ├── SettingsScreen.kt    ajustes
+├── AppShare.kt          compartir la propia app
 ├── Buttons.kt           botones comunes
 ├── Fields.kt            campos comunes: buscador, nombre y contraseña
 ├── Changelog.kt         novedades de cada versión

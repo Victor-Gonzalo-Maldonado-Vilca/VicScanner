@@ -1617,6 +1617,55 @@ class AppUiTest {
     }
 
     @Test
+    fun ajustes_comparte_la_app() {
+        var sent: Intent? = null
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_CHOOSER) return null
+                @Suppress("DEPRECATION")
+                sent = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                return Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+            }
+        }
+        val old = File(context.cacheDir, "app/VicScanner-1.0.apk").apply { parentFile!!.mkdirs(); writeText("vieja") }
+        rule.onNodeWithText("Ajustes").performClick()
+        waitText("Tema")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.addMonitor(monitor)
+        try {
+            rule.onNodeWithText("Compartir VicScanner").performScrollTo().performClick()
+            rule.waitUntil(20_000) { sent != null }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+        assertEquals(Intent.ACTION_SEND, sent!!.action)
+        assertEquals("application/vnd.android.package-archive", sent!!.type)
+        @Suppress("DEPRECATION")
+        val uri = sent!!.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)!!
+        assertEquals("VicScanner-${BuildConfig.VERSION_NAME}.apk", PdfLibrary.displayName(context, uri))
+        // Lo que recibe la otra app es el mismo APK instalado, completo
+        val installed = File(context.applicationInfo.sourceDir)
+        val same = context.contentResolver.openInputStream(uri)!!.buffered().use { a ->
+            installed.inputStream().buffered().use { b ->
+                val x = ByteArray(1 shl 16)
+                val y = ByteArray(1 shl 16)
+                val da = java.io.DataInputStream(b)
+                var ok = true
+                while (ok) {
+                    val n = a.read(x)
+                    if (n < 0) { ok = b.read() < 0; break }
+                    da.readFully(y, 0, n)
+                    ok = (0 until n).all { x[it] == y[it] }
+                }
+                ok
+            }
+        }
+        assertTrue("el APK enviado no es igual al instalado", same)
+        assertFalse("queda la copia de otra versión", old.exists())
+        waitText("Envía la app a otra persona", substring = true)
+    }
+
+    @Test
     fun ajustes_guarda_tema_y_calidad() {
         rule.onNodeWithText("Ajustes").performClick()
         waitText("Tema")
